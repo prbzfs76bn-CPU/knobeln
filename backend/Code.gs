@@ -24,8 +24,8 @@ const FELDER = [
 ].map(([id, name]) => ({ id, name }));
 
 const PUNKTE = { 1: 100, 2: 2, 3: 3, 4: 4, 5: 5, 6: 60 };
-// "161" -> 260
-const wurf = (w) => [...w].reduce((s, z) => s + PUNKTE[z], 0);
+// "161" (Würfel) -> 260; eine Zahl ist die direkt eingetragene Gesamtzahl des Wurfs
+const wurf = (w) => (typeof w === 'number' ? w : [...w].reduce((s, z) => s + PUNKTE[z], 0));
 
 // Stand der Runden: wie viele es gibt, welche als nächste offen ist und wer sie beginnt.
 function runden(teilnehmer, durchgaenge) {
@@ -35,7 +35,14 @@ function runden(teilnehmer, durchgaenge) {
   const anzahl = l.length ? Math.max(l.length * durchgaenge, hoechste) : 0;
   let r = 1;
   while (r <= anzahl && l.every((t) => t.werte['r' + r])) r++;
-  return { anzahl, offen: r <= anzahl ? r : null, beginnt: r <= anzahl ? l[(r - 1) % l.length].name : null };
+  // Zuletzt vollständig gespielte Runde und wer darin die meisten Punkte hatte
+  let sieger = null;
+  for (let k = hoechste; k > 0 && !sieger; k--) {
+    if (!l.every((t) => t.werte['r' + k])) continue;
+    const p = l.map((t) => wurf(t.werte['r' + k])), max = Math.max(...p);
+    sieger = { runde: k, punkte: max, namen: l.filter((t, i) => p[i] === max).map((t) => t.name) };
+  }
+  return { anzahl, offen: r <= anzahl ? r : null, beginnt: r <= anzahl ? l[(r - 1) % l.length].name : null, sieger };
 }
 
 function gesamt(werte, art) {
@@ -181,8 +188,8 @@ function werteNeu_(alt, neu, v, l) {
     const f = kn ? null : FELDER.find((y) => y.id === k);
     if (kn ? !/^r[1-9]\d{0,4}$/.test(k) || Number(k.slice(1)) > anzahl : !f) throw fehler_(400, kn ? 'Diese Runde gibt es nicht.' : 'Unbekanntes Feld.');
     if (x === null) delete w[k];
-    else if (kn ? typeof x === 'string' && /^[1-6]{3}$/.test(x) : x === 'X' || (Number.isInteger(x) && x >= 0 && x <= 999)) w[k] = x;
-    else throw fehler_(400, kn ? 'Bitte drei Würfel mit 1 bis 6 eingeben.' : f.name + ': Bitte eine ganze Zahl von 0 bis 999 oder X.');
+    else if (kn ? (typeof x === 'string' && /^[1-6]{3}$/.test(x)) || (Number.isInteger(x) && x >= 1 && x <= 300) : x === 'X' || (Number.isInteger(x) && x >= 0 && x <= 999)) w[k] = x;
+    else throw fehler_(400, kn ? 'Bitte drei Würfel oder eine Gesamtzahl von 1 bis 300 eingeben.' : f.name + ': Bitte eine ganze Zahl von 0 bis 999 oder X.');
   });
   return w;
 }

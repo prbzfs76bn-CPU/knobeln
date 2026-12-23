@@ -47,3 +47,16 @@ body.klein{overflow:auto;padding:16px 14px 40px;height:auto}
 .klein .punkte{width:24%}
 .klein footer{height:auto;font-size:15px;margin-top:8px}
 .klein #vollbild{display:none}
+#live{display:flex;align-items:center;font-variant-numeric:tabular-nums;margin-left:auto}
+#punkt{width:1.5vh;height:1.5vh;min-width:9px;min-height:9px;border-radius:50%;background:#2e6b4a;margin-right:.8vh;transition:background .3s}
+#punkt.an{background:#7be08f}
+#stoerung{margin-left:2vw}
+#sieg{position:fixed;top:0;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;background:rgba(6,26,17,.86);z-index:5}
+#sieg[hidden],#feuer[hidden]{display:none}
+#siegbox{text-align:center;color:#231a00;background:#f2c230;border-radius:3vmin;padding:5vmin 7vmin;max-width:92vw;animation:blink 1.2s ease-in-out infinite}
+#siegbox p{line-height:1.2;font-weight:800;overflow-wrap:break-word}
+#s1{font-size:6vmin}#s2{font-size:13vmin}#s3{font-size:6vmin}
+#feuer{position:fixed;top:0;left:0;width:100%;height:100%;z-index:6;pointer-events:none}
+.sieger{animation:blink 1.6s ease-in-out infinite}
+@keyframes blink{0%,100%{box-shadow:0 0 0 0 #fff}50%{box-shadow:0 0 0 1vmin #fff}}
+#vollbild{z-index:7}

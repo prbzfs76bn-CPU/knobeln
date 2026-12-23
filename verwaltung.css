@@ -89,3 +89,9 @@ dialog.schmal .knoepfe>*{flex:1}
 .runden{max-height:38vh;overflow:auto;margin-bottom:16px}
 .runden button{display:flex;gap:12px;width:100%;justify-content:space-between;border:0;border-top:1px solid var(--rand);border-radius:0;color:var(--text);font-weight:500;min-height:48px;padding:8px 6px}
 dialog:focus{outline:none}
+.nebeneinander{display:flex;gap:12px;margin-top:12px}
+.nebeneinander>*{flex:1;min-width:0;padding-left:8px;padding-right:8px}
+.nebeneinander input{flex:1.5;text-align:center;font-weight:700}
+.nebeneinander input::placeholder{font-weight:500;font-size:18px}
+dialog .ergebnis.warn{font-size:20px;color:var(--rot);line-height:38px}
+.tasten{margin-bottom:0}

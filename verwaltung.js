@@ -177,8 +177,11 @@ function liste() {
 
 // ---------- Knobeln: Runden mit drei Würfeln ----------
 const PUNKTE = { 1: 100, 2: 2, 3: 3, 4: 4, 5: 5, 6: 60 };
-const punkte = (w) => [...w].reduce((s, z) => s + PUNKTE[z], 0);
-const wurfText = (w) => [...w].join('-');
+const punkte = (w) => (typeof w === 'number' ? w : [...w].reduce((s, z) => s + PUNKTE[z], 0));
+const wurfText = (w) => (typeof w === 'number' ? '' : [...w].join('-'));
+// Alle Gesamtzahlen, die mit drei Würfeln überhaupt vorkommen können
+const MOEGLICH = new Set();
+for (const a of Object.values(PUNKTE)) for (const b of Object.values(PUNKTE)) for (const c of Object.values(PUNKTE)) MOEGLICH.add(a + b + c);
 // Reihenfolge am Tisch: Runde 1 beginnt Nr. 1, Runde 2 der nächste Spieler usw.
 function reihenfolge(r) {
   const l = [...stand.teilnehmer].sort((a, b) => a.nr - b.nr), s = (r - 1) % l.length;
@@ -203,37 +206,50 @@ function wuerfel(z) {
   for (let i = 0; i < 9; i++) e.append(el('i', { class: z && AUGEN[z].includes(i) ? 'auge' : '' }));
   return e;
 }
-function wuerfeln(id, r) {
+function wuerfeln(id, r, perZahl) {
   const t = stand.teilnehmer.find((x) => x.id === id);
   if (!t) return;
   const k = 'r' + r, vorher = t.werte[k] || '';
-  let w = vorher;
+  let w = typeof vorher === 'string' ? vorher : '';
   const reihe = el('div', { class: 'wurf' }), ergebnis = el('p', { class: 'ergebnis', role: 'status' });
+  const zahl = el('input', { value: typeof vorher === 'number' ? vorher : '', inputmode: 'numeric', maxlength: 3, autocomplete: 'off', placeholder: 'oder Gesamtzahl', 'aria-label': 'Gesamtzahl des Wurfs', enterkeyhint: 'done',
+    oninput: () => { w = ''; zeigen(); }, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); speichern.click(); } } });
   const sichern = async (wert) => { await api('PUT', 'teilnehmer/' + id, { werte: { [k]: wert } }); await auffrischen(); };
   const speichern = el('button', { type: 'button', class: 'haupt', onclick: (e) => tun(e.currentTarget, async () => {
-    if (w.length < 3) throw new Error('Bitte alle drei Würfel antippen.');
-    await sichern(w);
+    const z = zahl.value.trim();
+    if (z && !(/^\d{1,3}$/.test(z) && Number(z) >= 1 && Number(z) <= 300)) throw new Error('Bitte eine Gesamtzahl von 1 bis 300 eintragen.');
+    if (!z && w.length < 3) throw new Error('Bitte drei Würfel antippen oder die Gesamtzahl eintragen.');
+    await sichern(z ? Number(z) : w);
     const l = reihenfolge(r), i = l.findIndex((x) => x.id === id);
     const naechster = vorher ? null : [...l.slice(i + 1), ...l.slice(0, i + 1)].find((x) => !x.werte[k]);
-    if (naechster) { wuerfeln(naechster.id, r); meldung('Gespeichert'); return; }
+    if (naechster) { wuerfeln(naechster.id, r, !!z); meldung('Gespeichert'); return; }
     schliessen();
     const fertig = !vorher && r < stand.runden.anzahl;
     if (fertig) runde = r + 1;
     if (sortierung === 'nr') liste();
-    meldung(vorher ? 'Gespeichert' : 'Runde ' + r + ' ist fertig');
+    const s = stand.runden.sieger;
+    if (vorher) meldung('Gespeichert');
+    else meldung('Runde ' + r + ' ist fertig.' + (s && s.runde === r ? ' Gewonnen: ' + s.namen.join(' und ') + ' (' + s.punkte + ')' : ''), true);
   }) }, 'Speichern');
   const zeigen = () => {
     reihe.replaceChildren(...[0, 1, 2].map((i) => wuerfel(w[i])));
-    ergebnis.textContent = w.length === 3 ? wurfText(w) + ' = ' + punkte(w) + ' Punkte' : w.length ? wurfText(w) : 'Drei Würfel antippen';
+    const z = zahl.value.trim();
+    ergebnis.className = 'ergebnis';
+    if (z) {
+      const gut = MOEGLICH.has(Number(z));
+      ergebnis.textContent = gut ? z + ' Punkte' : z + ' ist mit drei Würfeln nicht möglich';
+      if (!gut) ergebnis.className = 'ergebnis warn';
+    } else ergebnis.textContent = w.length === 3 ? wurfText(w) + ' = ' + punkte(w) + ' Punkte' : w.length ? wurfText(w) : 'Drei Würfel antippen';
   };
-  const dazu = (z) => { if (w.length === 3) w = ''; w += z; zeigen(); if (w.length === 3) speichern.focus({ preventScroll: true }); };
-  const weg = () => { w = w.slice(0, -1); zeigen(); };
+  const dazu = (z) => { zahl.value = ''; if (w.length === 3) w = ''; w += z; zeigen(); if (w.length === 3) speichern.focus({ preventScroll: true }); };
+  const weg = () => { if (zahl.value) zahl.value = ''; else w = w.slice(0, -1); zeigen(); };
   oeffnen(true, el('p', { class: 'grau', style: 'margin:0' }, 'Runde ' + r), el('h2', { style: 'font-size:30px;overflow-wrap:anywhere' }, t.name), reihe, ergebnis,
     el('div', { class: 'tasten' }, [1, 2, 3, 4, 5, 6].map((z) => el('button', { type: 'button', 'aria-label': z + ' zählt ' + PUNKTE[z], onclick: () => dazu(z) }, wuerfel(z), el('small', {}, PUNKTE[z])))),
-    el('div', { class: 'knoepfe' }, el('button', { type: 'button', onclick: weg }, 'Korrigieren'), speichern),
-    el('div', { class: 'knoepfe', style: 'margin-top:12px' }, vorher && el('button', { type: 'button', class: 'rot', onclick: (e) => tun(e.currentTarget, async () => { await sichern(null); schliessen(); }, 'Gelöscht') }, 'Eintrag löschen'), el('button', { type: 'button', onclick: schliessen }, 'Schließen')));
-  fenster.onkeydown = (e) => { if (/^[1-6]$/.test(e.key)) dazu(Number(e.key)); else if (e.key === 'Backspace') { e.preventDefault(); weg(); } };
+    el('div', { class: 'nebeneinander' }, zahl, el('button', { type: 'button', onclick: weg }, 'Korrigieren')),
+    el('div', { class: 'nebeneinander' }, el('button', { type: 'button', onclick: schliessen }, 'Schließen'), vorher && el('button', { type: 'button', class: 'rot', onclick: (e) => tun(e.currentTarget, async () => { await sichern(null); schliessen(); }, 'Gelöscht') }, 'Löschen'), speichern));
+  fenster.onkeydown = (e) => { if (e.target === zahl) return; if (/^[1-6]$/.test(e.key)) dazu(Number(e.key)); else if (e.key === 'Backspace') { e.preventDefault(); weg(); } };
   zeigen();
+  if (perZahl) zahl.focus(); // wer Gesamtzahlen tippt, bleibt beim nächsten Spieler im Feld
 }
 function spieler(id) {
   const t = stand.teilnehmer.find((x) => x.id === id);
