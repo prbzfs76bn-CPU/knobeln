@@ -32,7 +32,7 @@
     $('leer').hidden = l.length > 0 || zu;
     box.style.display = zu ? 'none' : '';
     raten(zu ? daten.kandidaten : null);
-    wuerfeln(v && v.beendet ? 0 : zu ? 5 : daten.springen && l.length ? 3 : 0, zu);
+    wuerfeln(v && v.beendet ? 0 : zu || (daten.springen && l.length) ? 3 : 0, zu);
     if (zu) { $('seite').textContent = ''; seiten = 1; return; }
     $('leer').textContent = v ? 'Gleich geht es los – noch keine Teilnehmer.' : 'Zurzeit läuft keine Knobelrunde.';
     box.innerHTML = ''; $('seite').textContent = '';
