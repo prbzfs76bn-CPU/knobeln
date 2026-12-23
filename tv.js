@@ -14,8 +14,25 @@
     return z;
   }
 
+  /* ---------- Farben aus den Einstellungen ---------- */
+  var STANDARD = { grund: '#0c2f1f', zeile: '#17452f', schrift: '#ffffff' }, farbStand = '', schriftRgb = [255, 255, 255];
+  function rgb(h) { return [1, 3, 5].map(function (i) { return parseInt(h.substr(i, 2), 16); }); }
+  function helligkeit(h) { var c = rgb(h).map(function (x) { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; }
+  function kontrast(a, b) { var x = helligkeit(a), y = helligkeit(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+  function mischfarbe(a, b, t) { var x = rgb(a), y = rgb(b); return 'rgb(' + x.map(function (w, i) { return Math.round(w + (y[i] - w) * t); }).join(',') + ')'; }
+  function faerben() {
+    var f = (daten.aussehen && daten.aussehen.farben) || STANDARD, k = [f.grund, f.zeile, f.schrift].join();
+    if (k === farbStand) return;
+    var e = document.documentElement.style, neu = farbStand !== '' || k !== [STANDARD.grund, STANDARD.zeile, STANDARD.schrift].join();
+    farbStand = k; schriftRgb = rgb(f.schrift);
+    e.setProperty('--grund', f.grund); e.setProperty('--zeile', f.zeile); e.setProperty('--schrift', f.schrift);
+    e.setProperty('--neben', mischfarbe(f.schrift, f.grund, 0.22)); e.setProperty('--akzent', kontrast('#f2c230', f.grund) >= 3 ? '#f2c230' : f.schrift);
+    if (neu) logo = -1; // Logo in der Schriftfarbe neu zeichnen
+  }
+
   function zeichnen(neue) {
     if (!daten) return;
+    faerben();
     neue = neue || {};
     var l = daten.liste, v = daten.veranstaltung, klein = window.innerWidth < 760, box = $('liste');
     document.body.className = document.body.className.replace(/\bklein\b/g, '').trim() + (klein ? ' klein' : '');
@@ -66,40 +83,119 @@
   /* ---------- Letzter Platz: rot, und ein trauriger kleiner Schütze trägt die rote Laterne durch die Zeile ---------- */
   var mann = null, letztePlatzNr = 0;
   // Erst wenn die erste Runde durch ist und es einen Unterschied gibt, steht ein Letzter fest
+  // Schütze und Mädchen mit der roten Laterne, von der Seite gezeichnet; Beine, Zopf und Laterne bewegt tv.css
+  var mannArt = '';
+  var FIGUR = {
+    mann: '<svg viewBox="8 -7 124 175"><defs> <linearGradient id="mj" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#174f30"/><stop offset=".55" '+
+      'stop-color="#2f8552"/><stop offset="1" stop-color="#1f663d"/></linearGradient> <linearGradient id="mh" x1="0" y1="0" x2="1" y2="0"><stop offset="0" '+
+      'stop-color="#cfc8b6"/><stop offset=".6" stop-color="#fbf8ef"/><stop offset="1" stop-color="#ded7c6"/></linearGradient> <linearGradient id="mw" x1="0" '+
+      'y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c7a4b"/><stop offset="1" stop-color="#123f26"/></linearGradient> <radialGradient id="mk" cx=".62" '+
+      'cy=".42" r=".7"><stop offset="0" stop-color="#fbdcbc"/><stop offset="1" stop-color="#dba27a"/></radialGradient> <radialGradient id="ml"><stop '+
+      'offset="0" stop-color="#ffe9a8" stop-opacity=".95"/><stop offset=".45" stop-color="#ffb347" stop-opacity=".5"/><stop offset="1" stop-color="#ff8a3c" '+
+      'stop-opacity="0"/></radialGradient> <linearGradient id="mg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#c4120d"/><stop offset=".5" '+
+      'stop-color="#ff4a34"/><stop offset="1" stop-color="#a80d0a"/></linearGradient></defs> <g class="koerper"> <g class="arm hinten"><path d="M47 66 Q38 80 '+
+      '37 92" stroke="#123f26" stroke-width="12" fill="none"/><path d="M37 90 L38 102" stroke="#123f26" stroke-width="10.500"/><ellipse cx="38.500" cy="108" '+
+      'rx="4.600" ry="5.600" fill="#d59d76"/></g> <g class="bein hinten"><path d="M46 102 h19 l-3.500 31 h-12z" fill="#b8b09c"/><g class="wade"><path '+
+      'd="M49.500 130 h12 l-1.500 27 h-9z" fill="#b8b09c"/><path d="M49.500 155 h11.500 q9 2 12 5.500 q1.500 3.500 -1 4.500 h-22.500z" '+
+      'fill="#0e0e10"/></g></g> <g class="bein vorne"><path d="M46 102 h20 l-3.500 31 h-13z" fill="url(#mh)"/><g class="wade"><path d="M49 130 h13.500 '+
+      'l-1.500 27 h-10z" fill="url(#mh)"/><path d="M49.500 155 h11.500 q9 2 12 5.500 q1.500 3.500 -1 4.500 h-22.500z" fill="#1d1d21"/><path d="M50 163.500 '+
+      'h23" stroke="#4a4a50" stroke-width="1"/></g></g> <path d="M44 58 Q52 51 63 53 Q74 55 77 68 L79 95 Q79.500 108 77 113 Q58 117 37 113 Q35 84 44 58z" '+
+      'fill="url(#mj)" stroke="#0c2e1b" stroke-width="1"/> <path d="M69 57 Q73 82 71 114" stroke="#0f3a22" stroke-width="1.200" fill="none"/> <path d="M62 52 '+
+      'L71 56 L70 74 L60 58z" fill="#0f3a22"/><path d="M66 53 L73 55 L71.500 66z" fill="#fff"/><path d="M70 57 l3 -1 l.5 11 l-2 3z" fill="#20242a"/> <g '+
+      'fill="#e9edf0" stroke="#7d868c" stroke-width=".500"><circle cx="74" cy="78" r="1.500"/><circle cx="74.500" cy="88" r="1.500"/><circle cx="74.500" '+
+      'cy="98" r="1.500"/></g> <path d="M44 95 h13 v3 h-13z" fill="#0f3a22"/><path d="M37 110 Q58 114 77 110" stroke="#0f3a22" stroke-width="1.600" '+
+      'fill="none"/> <path d="M48 60 Q53 80 68 76" stroke="#eef1f3" stroke-width="2" fill="none"/><path d="M48 60 Q53 80 68 76" stroke="#8d979d" '+
+      'stroke-width="2" stroke-dasharray="1.200 1.600" fill="none"/><path d="M50 62 Q57 74 69 70" stroke="#dfe4e7" stroke-width="1.300" fill="none"/> '+
+      '<g><path d="M57 80 h3.500 v5 h-3.500z" fill="#1f6bbd"/><path d="M62 80 h3.500 v5 h-3.500z" fill="#c62828"/><circle cx="58.800" cy="87.500" r="2.500" '+
+      'fill="#e8b830" stroke="#8a6410" stroke-width=".600"/><circle cx="63.800" cy="87.500" r="2.500" fill="#dfe4e8" stroke="#7d868c" '+
+      'stroke-width=".600"/></g> <g class="kopf"><path d="M55 44 h13 v12 q-7 4 -13 -1z" fill="#c98f68"/> <path d="M50 32 Q50 18 64 18 Q78 19 78.500 31 '+
+      'L82.500 38.500 Q83 40.500 79.500 41 Q80 50 72 52.500 Q62 54 55 48 Q50 42 50 32z" fill="url(#mk)" stroke="#8a5a3a" stroke-width=".700"/> <path '+
+      'd="M49.500 28 Q48 40 53 46 Q56 44 56 38 L58 28z" fill="#8f9296"/><path d="M56 34 q5 -2 5.500 3 q0 5 -4.500 5z" fill="#e9b68f" stroke="#a87350" '+
+      'stroke-width=".700"/> <path d="M66.800 33 Q71 31.400 75.800 27.600" stroke="#6d7074" stroke-width="2" fill="none"/> <path d="M69 37.200 Q72.500 34.400 '+
+      '76 34.600 Q75 39 69 37.200z" fill="#fff"/><circle cx="73.300" cy="36.700" r="1.500" fill="#2b1c12"/><path d="M68 37.400 Q72 34.200 76.600 33.800" '+
+      'stroke="#4d2f1c" stroke-width="1.100" fill="none"/><path d="M70 38.600 Q73 40 75.500 38.600" stroke="#b27a56" stroke-width=".800" fill="none"/> '+
+      '<ellipse cx="69" cy="42" rx="3.400" ry="2.300" fill="#e88f78" opacity=".550"/> <path d="M68 45.800 Q73 41.300 80.500 43.200 Q79 47.200 73.500 46.400 '+
+      'Q70 46.200 68 45.800z" fill="#9b9ea2"/><path d="M71.500 49.200 Q75 47 78 49" stroke="#8a2f2a" stroke-width="1.300" fill="none"/> <path class="traene" '+
+      'd="M74.500 38.500 q2.400 3.600 0 5 q-2.400 -1.400 0 -5z" fill="#6fd0ff" stroke="#fff" stroke-width=".400"/> <g transform="translate(0 -3.500)"><path '+
+      'd="M48.500 25 Q48 9 58 7.500 Q64 9.500 70 7 Q79 9 79.500 25z" fill="url(#mw)" stroke="#0c2e1b" stroke-width=".900"/><path d="M58 8 Q64 13 70 7.500" '+
+      'stroke="#0c2e1b" stroke-width="1" fill="none"/> <path d="M48.300 20 Q64 23.500 79.600 20 L79.800 25.500 H48.200z" fill="#0b2a19"/><path d="M48.300 '+
+      '22.500 Q64 26 79.700 22.500" stroke="#d9b64a" stroke-width="1.200" fill="none"/> <path d="M40.500 27.500 Q64 19.500 89 28.500 Q64 32.500 40.500 '+
+      '27.500z" fill="#266f44" stroke="#0c2e1b" stroke-width=".900"/> <g class="feder"><path d="M54 21 Q46 12 45 3 Q54 7 57.500 20z" fill="#f4f1e6" '+
+      'stroke="#b9b29c" stroke-width=".600"/><path d="M55.500 20 Q50 11 46 4.500" stroke="#b9b29c" stroke-width=".700" fill="none"/><path d="M57 21 Q53 12 '+
+      '54.500 5 Q59.500 11 59.500 20z" fill="#c9553d"/></g><circle cx="57.500" cy="21.500" r="2.500" fill="#e8c24a" stroke="#8a6410" '+
+      'stroke-width=".600"/></g></g> <g class="arm vorne"><path d="M56 66 Q62 80 74 86" stroke="#0c2e1b" stroke-width="14.500" fill="none"/><path d="M73 '+
+      '85.500 L97 81" stroke="#0c2e1b" stroke-width="12.500" fill="none"/><path d="M56 66 Q62 80 74 86" stroke="#2f8552" stroke-width="13" fill="none"/><path '+
+      'd="M73 85.500 L97 81" stroke="#2a7a4a" stroke-width="11" fill="none"/><path d="M95.500 75.500 L97.500 86.500" stroke="#e8c24a" stroke-width="2.200"/> '+
+      '<g class="laterne"><circle class="schein" cx="104" cy="109" r="25" fill="url(#ml)"/> <path d="M96.500 96 Q97 82 104 82 Q111 82 111.500 96" '+
+      'stroke="#2a2a2e" stroke-width="1.800" fill="none"/><path d="M99 90 h10 l5 6.500 h-20z" fill="#26262b" stroke="#77777f" stroke-width=".700"/><path '+
+      'd="M101 87.500 h6 v3 h-6z" fill="#26262b"/> <path d="M95.500 96.500 h17 l1.500 22 h-20z" fill="url(#mg)" stroke="#26262b" stroke-width="1.400"/><path '+
+      'd="M104 101 q5.500 7 0 14 q-5.500 -7 0 -14z" fill="#ffd44d"/><path d="M104 107 q2.400 4 0 8 q-2.400 -4 0 -8z" fill="#fff6cf"/><path d="M100 96.500 l-1 '+
+      '22 M108 96.500 l1 22" stroke="#26262b" stroke-width="1.100"/><path d="M97 98.500 l-.8 17" stroke="#fff" stroke-width="1.100" opacity=".500"/><path '+
+      'd="M92 118.500 h24 v4.500 h-24z" fill="#26262b" stroke="#77777f" stroke-width=".700"/></g> <ellipse cx="102.500" cy="80.500" rx="5.600" ry="4.700" '+
+      'fill="#f0c49e" stroke="#a87350" stroke-width=".700"/><path d="M101 83.500 q3 1.500 5.500 -.5" stroke="#a87350" stroke-width=".800" '+
+      'fill="none"/></g></g></svg>',
+    maedchen: '<svg viewBox="8 -7 124 175"><defs> <linearGradient id="fmj" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#174f30"/><stop offset=".55" '+
+      'stop-color="#2f8552"/><stop offset="1" stop-color="#1f663d"/></linearGradient> <linearGradient id="fmh" x1="0" y1="0" x2="1" y2="0"><stop offset="0" '+
+      'stop-color="#cfc8b6"/><stop offset=".6" stop-color="#fbf8ef"/><stop offset="1" stop-color="#ded7c6"/></linearGradient> <linearGradient id="fmw" x1="0" '+
+      'y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c7a4b"/><stop offset="1" stop-color="#123f26"/></linearGradient> <radialGradient id="fmk" cx=".62" '+
+      'cy=".42" r=".7"><stop offset="0" stop-color="#fbdcbc"/><stop offset="1" stop-color="#dba27a"/></radialGradient> <radialGradient id="fml"><stop '+
+      'offset="0" stop-color="#ffe9a8" stop-opacity=".95"/><stop offset=".45" stop-color="#ffb347" stop-opacity=".5"/><stop offset="1" stop-color="#ff8a3c" '+
+      'stop-opacity="0"/></radialGradient> <linearGradient id="fmg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#c4120d"/><stop offset=".5" '+
+      'stop-color="#ff4a34"/><stop offset="1" stop-color="#a80d0a"/></linearGradient></defs> <g class="koerper"> <g class="arm hinten"><path d="M47 66 Q38 80 '+
+      '37 92" stroke="#123f26" stroke-width="12" fill="none"/><path d="M37 90 L38 102" stroke="#123f26" stroke-width="10.500"/><ellipse cx="38.500" cy="108" '+
+      'rx="4.600" ry="5.600" fill="#d59d76"/></g> <g class="bein hinten"><path d="M48 102 h15 l-2.500 31 h-10z" fill="#c3bba8"/><g class="wade"><path d="M50 '+
+      '129 h11 l-1.500 14 h-8z" fill="#c3bba8"/><path d="M49.500 141 h11 l.5 14 q8 2 11 5.500 q1.500 3.500 -1 4.500 h-21.500z" fill="#2b1a12"/><path d="M49 '+
+      '141 h12" stroke="#6a4630" stroke-width="2"/></g></g> <g class="bein vorne"><path d="M48 102 h15 l-2.500 31 h-10z" fill="url(#fmh)"/><g '+
+      'class="wade"><path d="M50 129 h11 l-1.500 14 h-8z" fill="url(#fmh)"/><path d="M49.500 141 h11 l.5 14 q8 2 11 5.500 q1.500 3.500 -1 4.500 h-21.500z" '+
+      'fill="#4a2e20"/><path d="M49 141 h12" stroke="#6a4630" stroke-width="2"/></g></g> <path d="M41 100 H75 L84 134 Q58 141 32 134z" fill="#26282d" '+
+      'stroke="#101114" stroke-width="1"/><path d="M50 108 L45 136 M60 108 L60 137.500 M69 108 L74 136" stroke="#44474e" stroke-width="1.200" fill="none"/> '+
+      '<path d="M45 58 Q52 52 62 53.500 Q73 55 75.500 68 Q73 82 76.500 104 Q58 109 38.500 104 Q43 82 45 58z" fill="url(#fmj)" stroke="#0c2e1b" '+
+      'stroke-width="1"/> <path d="M69 57 Q71 82 70.500 105" stroke="#0f3a22" stroke-width="1.200" fill="none"/> <path d="M62 52 L71 56 L70 74 L60 58z" '+
+      'fill="#0f3a22"/><path d="M66 53 L73 55 L71.500 66z" fill="#fff"/><path d="M70 57 l3 -1 l.5 11 l-2 3z" fill="#20242a"/> <g fill="#e9edf0" '+
+      'stroke="#7d868c" stroke-width=".500"><circle cx="74" cy="78" r="1.500"/><circle cx="73.500" cy="88" r="1.500"/><circle cx="74" cy="98" r="1.500"/></g> '+
+      '<path d="M45 92 h12 v2.800 h-12z" fill="#0f3a22"/><path d="M39 101 Q58 105.500 76 101" stroke="#0f3a22" stroke-width="1.600" fill="none"/> <path '+
+      'd="M48 60 Q53 80 68 76" stroke="#eef1f3" stroke-width="2" fill="none"/><path d="M48 60 Q53 80 68 76" stroke="#8d979d" stroke-width="2" '+
+      'stroke-dasharray="1.200 1.600" fill="none"/><path d="M50 62 Q57 74 69 70" stroke="#dfe4e7" stroke-width="1.300" fill="none"/> <g><path d="M57 80 '+
+      'h3.500 v5 h-3.500z" fill="#1f6bbd"/><path d="M62 80 h3.500 v5 h-3.500z" fill="#c62828"/><circle cx="58.800" cy="87.500" r="2.500" fill="#e8b830" '+
+      'stroke="#8a6410" stroke-width=".600"/><circle cx="63.800" cy="87.500" r="2.500" fill="#dfe4e8" stroke="#7d868c" stroke-width=".600"/></g> <g '+
+      'class="kopf"><path d="M56 44 h10.500 v11 q-6 4 -10.500 0z" fill="#d79d78"/> <g class="zopf"><path d="M52 40 Q43 46 44 56 Q46 64 42 74 Q50 72 52.500 62 '+
+      'Q55 52 57 44z" fill="#b9772f" stroke="#7a4a18" stroke-width=".800"/><path d="M45 51 Q50 53 54 50 M45.500 58 Q50 60 53 57 M45 65 Q48.500 67 51.500 64" '+
+      'stroke="#7a4a18" stroke-width=".900" fill="none"/><path d="M43.500 68.500 L50.500 70.500" stroke="#c62828" stroke-width="3"/></g> <path d="M50 32 Q50 '+
+      '18 64 18 Q77.500 19 77.500 31 Q77.500 34 79 36 L81.500 38.800 Q81.500 40.500 78.500 40.800 Q79 48.500 72 51 Q62 53 55.500 47 Q50 42 50 32z" '+
+      'fill="url(#fmk)" stroke="#a06a48" stroke-width=".700"/> <path d="M49 25 Q46.500 40 53 48 Q59 45 60 36 Q66 32 71 24z" fill="#c9852f" stroke="#7a4a18" '+
+      'stroke-width=".700"/><path d="M51 28 Q50.500 38 54 45 M55 27 Q55 36 56 42" stroke="#9a6224" stroke-width=".800" fill="none"/> <path d="M67 31.800 Q71 '+
+      '30.600 75.300 27.400" stroke="#8a5a22" stroke-width="1.300" fill="none"/> <path d="M68.200 37 Q71.500 32.800 75.600 34 Q75.600 40 71.500 39.600 Q69 '+
+      '39.300 68.200 37z" fill="#fff"/><circle cx="73" cy="36.800" r="2" fill="#3c6ea5"/><circle cx="73.200" cy="36.800" r="1.100" fill="#16212c"/><circle '+
+      'cx="73.800" cy="36" r=".550" fill="#fff"/><path d="M66.200 36.600 Q71 31.800 76.400 33.600 M67.200 35.600 l-1.900 -.5" stroke="#4d2f1c" '+
+      'stroke-width="1.200" fill="none"/> <ellipse cx="68" cy="42.800" rx="3.600" ry="2.300" fill="#ee8f82" opacity=".600"/><path d="M72.500 47.200 Q75.500 '+
+      '44.800 78 46.600" stroke="#b5413c" stroke-width="1.500" fill="none"/> <path class="traene" d="M73.500 39.500 q2.400 3.600 0 5 q-2.400 -1.400 0 -5z" '+
+      'fill="#6fd0ff" stroke="#fff" stroke-width=".400"/> <g transform="translate(0 -3.500)"><path d="M48.500 25 Q48 9 58 7.500 Q64 9.500 70 7 Q79 9 79.500 '+
+      '25z" fill="url(#fmw)" stroke="#0c2e1b" stroke-width=".900"/><path d="M58 8 Q64 13 70 7.500" stroke="#0c2e1b" stroke-width="1" fill="none"/> <path '+
+      'd="M48.300 20 Q64 23.500 79.600 20 L79.800 25.500 H48.200z" fill="#0b2a19"/><path d="M48.300 22.500 Q64 26 79.700 22.500" stroke="#d9b64a" '+
+      'stroke-width="1.200" fill="none"/> <path d="M40.500 27.500 Q64 19.500 89 28.500 Q64 32.500 40.500 27.500z" fill="#266f44" stroke="#0c2e1b" '+
+      'stroke-width=".900"/> <g class="feder"><path d="M54 21 Q46 12 45 3 Q54 7 57.500 20z" fill="#f4f1e6" stroke="#b9b29c" stroke-width=".600"/><path '+
+      'd="M55.500 20 Q50 11 46 4.500" stroke="#b9b29c" stroke-width=".700" fill="none"/><path d="M57 21 Q53 12 54.500 5 Q59.500 11 59.500 20z" '+
+      'fill="#c9553d"/></g><circle cx="57.500" cy="21.500" r="2.500" fill="#e8c24a" stroke="#8a6410" stroke-width=".600"/></g></g> <g class="arm vorne"><path '+
+      'd="M56 66 Q62 80 74 86" stroke="#0c2e1b" stroke-width="14.500" fill="none"/><path d="M73 85.500 L97 81" stroke="#0c2e1b" stroke-width="12.500" '+
+      'fill="none"/><path d="M56 66 Q62 80 74 86" stroke="#2f8552" stroke-width="13" fill="none"/><path d="M73 85.500 L97 81" stroke="#2a7a4a" '+
+      'stroke-width="11" fill="none"/><path d="M95.500 75.500 L97.500 86.500" stroke="#e8c24a" stroke-width="2.200"/> <g class="laterne"><circle '+
+      'class="schein" cx="104" cy="109" r="25" fill="url(#fml)"/> <path d="M96.500 96 Q97 82 104 82 Q111 82 111.500 96" stroke="#2a2a2e" stroke-width="1.800" '+
+      'fill="none"/><path d="M99 90 h10 l5 6.500 h-20z" fill="#26262b" stroke="#77777f" stroke-width=".700"/><path d="M101 87.500 h6 v3 h-6z" '+
+      'fill="#26262b"/> <path d="M95.500 96.500 h17 l1.500 22 h-20z" fill="url(#fmg)" stroke="#26262b" stroke-width="1.400"/><path d="M104 101 q5.500 7 0 14 '+
+      'q-5.500 -7 0 -14z" fill="#ffd44d"/><path d="M104 107 q2.400 4 0 8 q-2.400 -4 0 -8z" fill="#fff6cf"/><path d="M100 96.500 l-1 22 M108 96.500 l1 22" '+
+      'stroke="#26262b" stroke-width="1.100"/><path d="M97 98.500 l-.8 17" stroke="#fff" stroke-width="1.100" opacity=".500"/><path d="M92 118.500 h24 v4.500 '+
+      'h-24z" fill="#26262b" stroke="#77777f" stroke-width=".700"/></g> <ellipse cx="102.500" cy="80.500" rx="5.600" ry="4.700" fill="#f0c49e" '+
+      'stroke="#a87350" stroke-width=".700"/><path d="M101 83.500 q3 1.500 5.500 -.5" stroke="#a87350" stroke-width=".800" fill="none"/></g></g></svg>'
+  };
   function letztenBestimmen(l) {
     var r = daten.runden, v = daten.veranstaltung;
     letztePlatzNr = l.length && daten.letzterPlatz && (!r || r.offen !== 1 || v.beendet) ? daten.letzterPlatz : 0;
   }
   function letzter(l, box, zuSehen) {
-    if (!zuSehen || !letztePlatzNr || l[l.length - 1].platz !== letztePlatzNr) return;
-    if (!mann) {
-      mann = document.createElement('div'); mann.className = 'mann';
-// Trauriger kleiner Schütze mit der roten Laterne: Hut mit Feder, grüne Jacke mit Schnur und Orden, helle Hose
-      mann.innerHTML = '<svg viewBox="6 0 70 80"><g class="koerper">' +
-        '<g class="bein b1"><path d="M28 54 h8 v17 h-8z" fill="#f4efe2"/><path d="M28 70 h11 q3 0 3 5 h-14z" fill="#1b1b1b"/></g>' +
-        '<g class="bein b2"><path d="M28 54 h8 v17 h-8z" fill="#fffdf6"/><path d="M28 70 h11 q3 0 3 5 h-14z" fill="#1b1b1b"/></g>' +
-        '<g class="arm a2"><path d="M24 41 L17 54" stroke="#1f7a43" stroke-width="7"/><circle cx="16" cy="57" r="3.600" fill="#f3c9a0"/></g>' +
-        '<path d="M21 37 q11 -5 22 0 l2.500 20 h-27z" fill="#259150" stroke="#fff" stroke-width="1.300"/>' +
-        '<path d="M32 35.500 v21" stroke="#0f4d29" stroke-width="1.300"/><path d="M28 34 l4 6 l4 -6z" fill="#fff"/>' +
-        '<path d="M23 38 q3 10 9 8" stroke="#e8e8ee" stroke-width="1.700" fill="none"/>' + // Schützenschnur
-        '<circle cx="35" cy="45" r=".900" fill="#ffd94a"/><circle cx="35" cy="50" r=".900" fill="#ffd94a"/>' +
-        '<path d="M38.500 41 h4 l-.600 4 h-2.800z" fill="#fff"/><circle cx="40.500" cy="47.500" r="2.600" fill="#ffd23c" stroke="#a87400" stroke-width=".700"/>' + // Orden
-        '<g class="arm a1"><g class="laterne"><circle class="schein" cx="62" cy="57" r="14" fill="#ffd27a" opacity=".550"/>' +
-        '<path d="M56 48 q6 -9 12 0" stroke="#fff" stroke-width="1.600" fill="none"/><path d="M55 48 h14 l-2 -3.500 h-10z" fill="#1b1b1b" stroke="#fff" stroke-width="1"/>' +
-        '<path d="M56 48.500 h12 v15 h-12z" fill="#ff2a1f" stroke="#fff" stroke-width="1.600"/><path d="M60 48.500 v15 M64 48.500 v15" stroke="#8d0f0a" stroke-width=".900"/>' +
-        '<path d="M62 52 q4 5 0 9 q-4 -4 0 -9z" fill="#ffe27a"/><path d="M54.500 63.500 h15 v3 h-15z" fill="#1b1b1b" stroke="#fff" stroke-width="1"/></g>' +
-        '<path d="M40 41 L59 42.500" stroke="#259150" stroke-width="7"/><circle cx="62" cy="42.500" r="3.600" fill="#f7d3ad"/></g><g class="kopf">' +
-        '<circle cx="32" cy="23" r="12" fill="#f7d3ad" stroke="#7a4a22" stroke-width=".900"/>' +
-        '<circle cx="24" cy="26" r="2.300" fill="#f09a86"/><circle cx="40" cy="26" r="2.300" fill="#f09a86"/>' +
-        '<circle cx="27.500" cy="22.500" r="1.900" fill="#1b1b1b"/><circle cx="37" cy="22.500" r="1.900" fill="#1b1b1b"/>' +
-        '<path d="M23.500 19.800 l5.500 -2.200 M41 19.800 l-5.500 -2.200" stroke="#5a3416" stroke-width="1.700" fill="none"/>' + // Sorgenfalten
-        '<path class="mund" d="M26.500 31.200 q5.500 -5.500 11 0" stroke="#7a1020" stroke-width="2" fill="none"/>' +
-        '<path class="traene" d="M39.500 24.500 q2.600 3.600 0 5 q-2.600 -1.400 0 -5z" fill="#5cc4ff" stroke="#fff" stroke-width=".500"/>' +
-        '<path d="M20.500 14 q1 -12 11.500 -12 q10.500 0 11.500 12z" fill="#1f7a43" stroke="#fff" stroke-width="1.300"/>' + // Hut
-        '<path d="M20.700 11 h22.600 l.300 3 h-23.200z" fill="#0f4d29"/><path d="M14.500 15.500 q17.500 -5 35 0 q-17.500 4 -35 0z" fill="#259150" stroke="#fff" stroke-width="1.200"/>' +
-        '<path class="feder" d="M41 12 q1 -9 10 -11 q-1 8 -8.500 12z" fill="#fff" stroke="#c9ced3" stroke-width=".700"/>' +
-        '</g></g></svg><b>Och nö …</b>';
-    }
+    if (!zuSehen || !letztePlatzNr || (daten.aussehen && daten.aussehen.figur === 'aus') || l[l.length - 1].platz !== letztePlatzNr) return;
+    var figur = daten.aussehen && daten.aussehen.figur === 'maedchen' ? 'maedchen' : 'mann';
+    if (!mann) { mann = document.createElement('div'); mann.className = 'mann'; }
+    if (mannArt !== figur) { mannArt = figur; mann.innerHTML = FIGUR[figur] + '<b>Och nö …</b>'; }
     // Die Zeilen werden oft neu gezeichnet: Der Start richtet sich nach der Uhr, damit er nicht jedes Mal von vorn losläuft
     var z = -((Date.now() / 1000) % 24) + 's';
     mann.style.webkitAnimationDelay = mann.style.animationDelay = z;
@@ -126,7 +222,7 @@
     };
     i.src = b;
   }
-  /* ---------- Vereinslogo in Weiß für den grünen Fernseher-Hintergrund ----------
+  /* ---------- Vereinslogo in der Schriftfarbe (normal Weiß) für den Fernseher ----------
    * Das Grün wird durchsichtig, alles Helle (Rahmen, Schrift, Scheibe, Gewehre) weiß, der schwarze Adler ebenfalls weiß.
    * Das hochgeladene Logo bleibt unverändert und wird weiter für den Druck benutzt. */
   function weissesLogo(bild) {
@@ -141,7 +237,7 @@
       var a = Math.min(1, d[i] / 255 * 1.25), u = x / W, v = y / H, dx = u - 0.5035, dy = v - 0.4955;
       if (u > 0.31 && u < 0.73 && v > 0.235 && v < 0.395 && dx * dx + dy * dy > 0.0149 && !(d[i + 2] > 120)) a = Math.max(0, Math.min(1, 1.15 - d[i + 1] / 80)); // Adler
       a = a < 0.08 ? 0 : a * d[i + 3];
-      d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = a;
+      d[i] = schriftRgb[0]; d[i + 1] = schriftRgb[1]; d[i + 2] = schriftRgb[2]; d[i + 3] = a;
       if (a > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
     }
     g.putImageData(o, 0, 0);

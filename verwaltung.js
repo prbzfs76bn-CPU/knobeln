@@ -597,6 +597,8 @@ async function einstellungen() {
   inhalt.replaceChildren(
     el('div', { class: 'karte' }, el('h2', {}, 'Adresse für den Fernseher'), adr.map((a) => el('p', { class: 'adresse' }, a)), el('p', { class: 'grau' }, 'Im Browser des Fernsehers eingeben, dann „Vollbild“ drücken.')),
     anzeigeKarte(),
+    figurKarte(),
+    farbenKarte(),
     el('div', { class: 'karte' }, el('h2', {}, 'Anzahl der Würfel'), el('p', { class: 'grau', style: 'margin-bottom:12px' }, 'Gilt ab der nächsten Eingabe. Schon eingetragene Ergebnisse bleiben, wie sie sind.'),
       formular({ class: 'reihe' }, (k, f) => tun(k, () => api('PUT', 'wuerfel', { anzahl: Number(f.anz.value) }), 'Gespeichert'),
         el('input', { name: 'anz', type: 'number', inputmode: 'numeric', min: 1, max: 10, value: stand.wuerfel, 'aria-label': 'Anzahl der Würfel' }), el('button', { class: 'haupt' }, 'Speichern'))),
@@ -630,6 +632,46 @@ function anzeigeKarte() {
       n ? el('h3', {}, 'Wen?') : '',
       n ? el('div', { class: 'wahl' }, knopf(z.wen === 'erste', 'Die Ersten', setzen(n, 'erste')), knopf(z.wen === 'erste+letzter', 'Die Ersten und den Letzten', setzen(n, 'erste+letzter')), knopf(z.wen === 'letzte', 'Die Letzten', setzen(n, 'letzte'))) : '',
       el('p', { class: 'ergebnissatz' }, 'Der Fernseher zeigt ' + satz + '.'));
+  };
+  zeigen(); return karte;
+}
+function figurKarte() {
+  const karte = el('div', { class: 'karte' });
+  const zeigen = () => {
+    const jetzt = stand.aussehen.figur;
+    const knopf = (f, t) => el('button', { type: 'button', class: jetzt === f ? 'an' : '', 'aria-pressed': jetzt === f ? 'true' : 'false', onclick: (e) => { if (jetzt !== f) tun(e.currentTarget, async () => { await api('PUT', 'figur', { figur: f }); zeigen(); }, f === 'aus' ? 'Die Figur ist aus' : t + ' ist an'); } }, t);
+    karte.replaceChildren(el('h2', {}, 'Figur mit der roten Laterne'), el('p', { class: 'grau', style: 'margin-bottom:12px' }, 'Läuft auf dem Fernseher durch die Zeile vom letzten Platz.'), el('div', { class: 'wahl' }, knopf('mann', 'Schütze'), knopf('maedchen', 'Mädchen'), knopf('aus', 'Aus')));
+  };
+  zeigen(); return karte;
+}
+// Farben des Fernsehers: fertige Vorschläge gelten sofort, eigene nach „Übernehmen“
+const FARBEN = [['Vereinsgrün', '#0c2f1f', '#17452f', '#ffffff'], ['Blau', '#0b2545', '#163b68', '#ffffff'], ['Schwarz', '#111111', '#2b2b2b', '#ffffff'], ['Weinrot', '#3d0c17', '#5c1826', '#ffffff'], ['Hell', '#f4f6f3', '#dbe5de', '#14301f']];
+function kontrast(a, b) {
+  const h = (f) => [1, 3, 5].map((i) => parseInt(f.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)).reduce((s, x, i) => s + x * [0.2126, 0.7152, 0.0722][i], 0);
+  const x = h(a), y = h(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+function farbenKarte() {
+  const karte = el('div', { class: 'karte' });
+  const zeigen = () => {
+    const f = stand.aussehen.farben || { grund: FARBEN[0][1], zeile: FARBEN[0][2], schrift: FARBEN[0][3] }, wahl = { ...f };
+    const setzen = (farben) => async () => { await api('PUT', 'farben', { farben }); zeigen(); };
+    const hinweis = el('p', { class: 'warn', role: 'status' });
+    const probe = el('div', { class: 'farbprobe' }, el('strong', {}, 'Knobelabend'), el('div', {}, el('span', {}, '4.  Beispiel'), el('span', {}, '163')));
+    const zeichne = () => {
+      probe.style.background = wahl.grund; probe.style.color = wahl.schrift; probe.lastChild.style.background = wahl.zeile;
+      hinweis.textContent = Math.min(kontrast(wahl.schrift, wahl.grund), kontrast(wahl.schrift, wahl.zeile)) < 4.5 ? 'Achtung: Diese Schrift ist auf dem Fernseher schlecht zu lesen.' : '';
+    };
+    const feld = (k, t) => el('label', { class: 'farbfeld' }, el('input', { type: 'color', value: wahl[k], oninput: (e) => { wahl[k] = e.target.value; zeichne(); } }), t);
+    karte.replaceChildren(el('h2', {}, 'Farben auf dem Fernseher'),
+      el('div', { class: 'wahl' }, FARBEN.map(([t, grund, zeile, schrift]) => {
+        const an = f.grund === grund && f.zeile === zeile && f.schrift === schrift;
+        return el('button', { type: 'button', class: an ? 'an' : '', 'aria-pressed': an ? 'true' : 'false', onclick: (e) => tun(e.currentTarget, setzen(t === 'Vereinsgrün' ? null : { grund, zeile, schrift }), 'Farben übernommen') }, el('i', { class: 'tupfer', style: 'background:' + grund }), t);
+      })),
+      el('h3', {}, 'Eigene Farben'),
+      el('div', { class: 'farbfelder' }, feld('grund', 'Hintergrund'), feld('zeile', 'Zeilen'), feld('schrift', 'Schrift')),
+      probe, hinweis,
+      el('button', { type: 'button', class: 'haupt', style: 'width:100%', onclick: (e) => tun(e.currentTarget, setzen(wahl), 'Farben übernommen') }, 'Eigene Farben übernehmen'));
+    zeichne();
   };
   zeigen(); return karte;
 }
