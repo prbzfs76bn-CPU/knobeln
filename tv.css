@@ -1,0 +1,49 @@
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:#0c2f1f;color:#fff;font-family:"Avenir Next","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;overflow:hidden;padding:2.5vh 3vw 0}
+header{display:flex;align-items:center;height:13vh}
+#logo{height:12vh;max-width:18vw;margin-right:2vw;object-fit:contain}
+#logo[hidden]{display:none}
+.titel{flex:1;min-width:0}
+h1{font-size:6.2vh;line-height:1.15;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.titel p,#runde span{font-size:2.9vh;color:#c9dccf}
+#runde{margin-left:2vw;text-align:right;white-space:nowrap}
+#runde strong{display:block;font-size:4.6vh;line-height:1.2}
+.zeile{display:flex;align-items:center;padding:0 2vw}
+.platz{width:14%;font-weight:800}
+.name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700}
+.punkte{width:20%;text-align:right;font-weight:800;font-variant-numeric:tabular-nums}
+.spalten{height:5vh;font-size:2.6vh;color:#c9dccf}
+.spalten span{font-weight:600}
+#liste{height:73vh;overflow:hidden}
+#liste .zeile{margin-bottom:.7vh;background:#17452f;border-radius:1vh}
+#liste .p1{background:#f2c230;color:#231a00}
+#liste .p2{background:#cfd5da;color:#15191c}
+#liste .p3{background:#d08b4c;color:#1f0f00}
+.neu{animation:neu 2.4s ease-out}
+@keyframes neu{0%,60%{box-shadow:inset 0 0 0 .7vh #fff}100%{box-shadow:inset 0 0 0 0 #fff}}
+#leer{position:absolute;left:0;right:0;top:46vh;text-align:center;font-size:5vh;color:#c9dccf;padding:0 5vw}
+footer{height:5vh;display:flex;justify-content:space-between;align-items:center;font-size:2.5vh;color:#c9dccf}
+#stoerung{background:#a3261c;color:#fff;padding:.4vh 1.2vw;border-radius:.8vh}
+#stoerung[hidden]{display:none}
+#vollbild{position:fixed;right:3vw;bottom:2vh;font:inherit;font-weight:700;font-size:20px;padding:14px 26px;border:0;border-radius:12px;background:#fff;color:#0c2f1f;cursor:pointer;transition:opacity .4s}
+#vollbild.weg{opacity:0;pointer-events:none}
+body.still{cursor:none}
+/* Handy und schmale Bildschirme: normale Liste zum Scrollen */
+body.klein{overflow:auto;padding:16px 14px 40px;height:auto}
+.klein header{height:auto;margin-bottom:14px;flex-wrap:wrap}
+.klein .titel{flex:1 1 60%}
+.klein .titel p{white-space:normal}
+.klein #logo{height:56px;max-width:80px;margin-right:12px}
+.klein h1{font-size:26px;white-space:normal}
+.klein .titel p,.klein #runde span{font-size:15px}
+.klein #runde{margin:8px 0 0;width:100%;text-align:left}
+.klein #runde strong{font-size:20px}
+.klein .spalten{height:30px;font-size:15px}
+.klein #liste{height:auto}
+.klein #liste .zeile{height:58px;font-size:21px;margin-bottom:6px;border-radius:9px}
+.klein .zeile{padding:0 12px}
+.klein .platz{width:18%}
+.klein .punkte{width:24%}
+.klein footer{height:auto;font-size:15px;margin-top:8px}
+.klein #vollbild{display:none}

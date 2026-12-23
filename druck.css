@@ -1,0 +1,14 @@
+*{box-sizing:border-box}
+body{font-family:Arial,Helvetica,sans-serif;color:#000;background:#fff;margin:16px}
+#los{font:700 20px Arial;padding:14px 28px;border:0;border-radius:12px;background:#14492f;color:#fff;margin-bottom:18px}
+.kopf{display:flex;align-items:center;gap:16px;margin-bottom:12px}
+.kopf img{height:64px}
+h1{font-size:26pt;margin:0}.kopf p{margin:2px 0 0;font-size:13pt}
+table{border-collapse:collapse;width:100%}thead{display:table-header-group}tr{break-inside:avoid}
+th,td{border:1px solid #000;padding:6px 10px;text-align:left}
+.rang{font-size:22pt;font-weight:700}.rang th{font-size:16pt}
+.rang td:first-child,.rang th:first-child{width:22mm}.rang td:last-child,.rang th:last-child{text-align:right;width:36mm}
+.liste{font-size:12pt;font-weight:700}.liste th{font-size:8.5pt;padding:4px 3px;text-align:center}
+.liste td{text-align:center;padding:6px 3px}.liste td:nth-child(2){text-align:left;overflow-wrap:anywhere;min-width:40mm}.liste td:last-child{font-size:14pt}
+.runden{table-layout:fixed;font-size:14pt;font-weight:700;margin-bottom:8mm}.runden th{font-size:11pt;overflow-wrap:anywhere}.runden th,.runden td{text-align:center;padding:5px 4px}.runden .summe{background:#e4eee7}.runden .summe td{font-size:17pt}.runden+.runden{break-before:page}
+@media print{#los{display:none}body{margin:0;padding:0 2px}}

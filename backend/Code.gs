@@ -1,0 +1,319 @@
+/**
+ * Knobel-App – Schützenverein Concordia Husen-Nettelstedt e.V. – Server (Google Apps Script)
+ * Daten: Google-Tabelle „Knobel-App – Daten“ (wird automatisch angelegt).
+ *
+ * Einmalig: 1. oben „einrichten“ auswählen und auf Ausführen klicken, Zugriff erlauben.
+ *              Unten im Protokoll steht der Einrichtungs-Code.
+ *           2. Bereitstellen → Neue Bereitstellung → Web-App
+ *              Ausführen als: Ich  |  Zugriff: Jeder
+ */
+// KNOBELN: drei Würfel. 1 zählt 100, 6 zählt 60, 2 bis 5 zählen ihre Augen.
+//   Jede Runde beginnt der nächste Spieler. Eine Gesamtrunde ist vorbei, wenn jeder einmal begonnen hat.
+//   Gesamt = Summe aller Runden.
+// KNIFFEL: wie die Vorlage "Knobelliste8.xlsx".
+//   Gesamt = Summe aller Zahlen in den 15 Feldern; "X" (gestrichen) und leer zählen nicht.
+// Für beide gilt die Auswertung der Excel-Vorlage:
+// Platz    = 1 + Anzahl der Teilnehmer mit mehr Punkten (1, 1, 3, 4 …).
+// Reihenfolge bei Gleichstand = wie SortKey in Excel: höhere Nr. steht oben.
+const FELDER = [
+  ['einser', 'Einser'], ['zweier', 'Zweier'], ['dreier', 'Dreier'],
+  ['vierer', 'Vierer'], ['fuenfer', 'Fünfer'], ['sechser', 'Sechser'],
+  ['dreierpasch', 'Dreierpasch'], ['viererpasch', 'Viererpasch'], ['fullhouse', 'Full House'],
+  ['kleinestrasse', 'Kleine Straße'], ['grossestrasse', 'Große Straße'],
+  ['kniffel', 'Kniffel'], ['chance', 'Chance'], ['bonus', 'Bonus'], ['zusatz', 'Zusatz'],
+].map(([id, name]) => ({ id, name }));
+
+const PUNKTE = { 1: 100, 2: 2, 3: 3, 4: 4, 5: 5, 6: 60 };
+// "161" -> 260
+const wurf = (w) => [...w].reduce((s, z) => s + PUNKTE[z], 0);
+
+// Stand der Runden: wie viele es gibt, welche als nächste offen ist und wer sie beginnt.
+function runden(teilnehmer, durchgaenge) {
+  const l = [...teilnehmer].sort((a, b) => a.nr - b.nr);
+  let hoechste = 0;
+  for (const t of l) for (const k of Object.keys(t.werte)) hoechste = Math.max(hoechste, Number(k.slice(1)));
+  const anzahl = l.length ? Math.max(l.length * durchgaenge, hoechste) : 0;
+  let r = 1;
+  while (r <= anzahl && l.every((t) => t.werte['r' + r])) r++;
+  return { anzahl, offen: r <= anzahl ? r : null, beginnt: r <= anzahl ? l[(r - 1) % l.length].name : null };
+}
+
+function gesamt(werte, art) {
+  if (art === 'knobeln') return Object.values(werte).reduce((s, w) => s + wurf(w), 0);
+  let s = 0;
+  for (const f of FELDER) if (typeof werte[f.id] === 'number') s += werte[f.id];
+  return s;
+}
+
+function rangliste(teilnehmer, art) {
+  const l = teilnehmer.map((t) => ({ ...t, gesamt: gesamt(t.werte, art) }));
+  l.sort((a, b) => b.gesamt - a.gesamt || b.nr - a.nr);
+  for (const t of l) t.platz = 1 + l.filter((x) => x.gesamt > t.gesamt).length;
+  return l;
+}
+
+/* ================= Tabelle ================= */
+const BLATT = {
+  veranstaltung: ['Veranstaltungen', ['ID', 'Name', 'Datum', 'Aktiv', 'Spiel', 'Gesamtrunden']],
+  teilnehmer: ['Teilnehmer', ['ID', 'Veranstaltung', 'Nr', 'Name', 'Gesamt', 'Ergebnisse']],
+  benutzer: ['Benutzer', ['ID', 'Name', 'Salz', 'Passwort']],
+  sicherung: ['Sicherungen', ['ID', 'Zeit', 'Grund', 'Veranstaltung', 'Daten']],
+  logo: ['Logo', ['Teile']],
+};
+const STUECK = 45000; // eine Zelle fasst höchstens 50.000 Zeichen
+const props_ = () => PropertiesService.getScriptProperties();
+let _ss = null;
+function ss_() { return _ss || (_ss = SpreadsheetApp.openById(props_().getProperty('SS_ID'))); }
+function blatt_(k) { return ss_().getSheetByName(BLATT[k][0]); }
+
+function einrichten() {
+  mitSperre_(vorbereiten_);
+  Logger.log('Fertig. Einrichtungs-Code: ' + props_().getProperty('CODE'));
+}
+function vorbereiten_() {
+  const p = props_();
+  if (p.getProperty('SCHEMA') === '1') return;
+  const ss = SpreadsheetApp.create('Knobel-App – Daten'), erstes = ss.getSheets()[0];
+  Object.keys(BLATT).forEach((k) => {
+    const [name, kopf] = BLATT[k], sh = ss.insertSheet(name);
+    sh.getRange(1, 1, sh.getMaxRows(), sh.getMaxColumns()).setNumberFormat('@'); // alles als Text
+    sh.getRange(1, 1, 1, kopf.length).setValues([kopf]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  });
+  ss.deleteSheet(erstes);
+  p.setProperties({ SS_ID: ss.getId(), GEHEIM: Utilities.getUuid() + Utilities.getUuid(), CODE: String(100000 + parseInt(Utilities.getUuid().slice(0, 8), 16) % 900000), ZAEHLER: '0', SCHEMA: '1' });
+}
+function mitSperre_(fn) {
+  const l = LockService.getScriptLock();
+  if (!l.tryLock(20000)) throw fehler_(503, 'Gerade sehr viel los. Bitte noch einmal versuchen.');
+  try { const r = fn(); if (_ss) SpreadsheetApp.flush(); return r; } finally { l.releaseLock(); }
+}
+function zeilen_(k) { return blatt_(k).getDataRange().getValues().slice(1).map((z, i) => ({ zeile: i + 2, z })).filter((x) => String(x.z[0]) !== ''); }
+function anhaengen_(k, z) {
+  const sh = blatt_(k), n = sh.getLastRow() + 1;
+  if (n > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 100);
+  if (z.length > sh.getMaxColumns()) sh.insertColumnsAfter(sh.getMaxColumns(), z.length - sh.getMaxColumns());
+  sh.getRange(n, 1, 1, z.length).setNumberFormat('@').setValues([z.map(String)]);
+}
+function setzen_(k, zeile, spalte, werte) { blatt_(k).getRange(zeile, spalte, 1, werte.length).setNumberFormat('@').setValues([werte.map(String)]); }
+function neueId_() { const n = Number(props_().getProperty('ZAEHLER')) + 1; props_().setProperty('ZAEHLER', String(n)); return n; }
+const alsTag_ = (w) => (w instanceof Date ? Utilities.formatDate(w, 'Europe/Berlin', 'yyyy-MM-dd') : String(w));
+const teilen_ = (s) => s.match(new RegExp('[\\s\\S]{1,' + STUECK + '}', 'g')) || [''];
+
+const veranstaltungen_ = () => zeilen_('veranstaltung').map(({ zeile, z }) => ({ zeile, id: Number(z[0]), name: String(z[1]), datum: alsTag_(z[2]), aktiv: String(z[3]) === '1' ? 1 : 0, art: String(z[4]), durchgaenge: Number(z[5]) }));
+const alleTn_ = () => zeilen_('teilnehmer').map(({ zeile, z }) => ({ zeile, vid: Number(z[1]), id: Number(z[0]), nr: Number(z[2]), name: String(z[3]), werte: JSON.parse(z[5] || '{}') }));
+const tn_ = (vid) => alleTn_().filter((t) => t.vid === vid).sort((a, b) => a.nr - b.nr);
+const aktive_ = () => veranstaltungen_().find((v) => v.aktiv) || null;
+const benutzer_ = () => zeilen_('benutzer').map(({ zeile, z }) => ({ zeile, id: Number(z[0]), name: String(z[1]), salz: String(z[2]), hash: String(z[3]) }));
+
+function ansicht_(v) {
+  const l = v ? tn_(v.id) : [];
+  return { felder: FELDER, veranstaltung: v, runden: v && v.art === 'knobeln' ? runden(l, v.durchgaenge) : null,
+    teilnehmer: v ? rangliste(l, v.art).map((t) => ({ id: t.id, nr: t.nr, name: t.name, werte: t.werte, gesamt: t.gesamt, platz: t.platz })) : [] };
+}
+function oeffentlich_(a) {
+  const v = a.veranstaltung;
+  return { veranstaltung: v && { name: v.name, datum: v.datum }, logo: Number(props_().getProperty('LOGO') || 0),
+    runden: a.runden && a.runden.anzahl ? a.runden : null, liste: a.teilnehmer.map((t) => ({ platz: t.platz, nr: t.nr, name: t.name, gesamt: t.gesamt })) };
+}
+// Die Fernseher fragen oft nach – deshalb kommt die Antwort aus dem schnellen Zwischenspeicher.
+function merken_(o) { const s = JSON.stringify(o); if (s.length < 30000) CacheService.getScriptCache().put('rang', s, 60); else CacheService.getScriptCache().remove('rang'); return o; }
+function neuerStand_() { SpreadsheetApp.flush(); const a = ansicht_(aktive_()); merken_(oeffentlich_(a)); return { stand: a }; }
+
+/* ================= Sicherungen ================= */
+function sichern_(v, grund) {
+  const d = { name: v.name, datum: v.datum, art: v.art, durchgaenge: v.durchgaenge, teilnehmer: tn_(v.id).map((t) => ({ nr: t.nr, name: t.name, werte: t.werte })) };
+  if (!d.teilnehmer.length) return;
+  anhaengen_('sicherung', [neueId_(), Utilities.formatDate(new Date(), 'Europe/Berlin', 'dd.MM.yyyy HH:mm'), grund, v.name].concat(teilen_(JSON.stringify(d))));
+  const alt = zeilen_('sicherung').length - 40;
+  if (alt > 0) blatt_('sicherung').deleteRows(2, alt);
+}
+
+/* ================= Anmeldung ================= */
+function fehler_(status, text) { const e = new Error(text); e.status = status; return e; }
+const hex_ = (b) => b.map((x) => ('0' + (x & 255).toString(16)).slice(-2)).join('');
+function hash_(pw, salz) {
+  let b = Utilities.computeHmacSha256Signature(salz + pw, props_().getProperty('GEHEIM'), Utilities.Charset.UTF_8);
+  for (let i = 0; i < 300; i++) b = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, b);
+  return hex_(b);
+}
+const unterschrift_ = (t) => hex_(Utilities.computeHmacSha256Signature(t, props_().getProperty('GEHEIM'), Utilities.Charset.UTF_8));
+function token_(u) { const t = u.id + '.' + (Date.now() + 180 * 864e5) + '.' + u.hash.slice(0, 12); return t + '.' + unterschrift_(t); }
+function wer_(token) {
+  const m = /^((\d+)\.(\d+)\.([0-9a-f]{12}))\.([0-9a-f]{64})$/.exec(String(token || ''));
+  if (!m || Number(m[3]) < Date.now() || unterschrift_(m[1]) !== m[5]) return null;
+  return benutzer_().find((u) => u.id === Number(m[2]) && u.hash.slice(0, 12) === m[4]) || null;
+}
+function versuch_(schluessel, fn, text, status) {
+  const c = CacheService.getScriptCache(), k = 'fehl_' + hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, schluessel, Utilities.Charset.UTF_8)), n = Number(c.get(k) || 0);
+  if (n >= 5) throw fehler_(429, 'Zu viele Fehlversuche. Bitte 15 Minuten warten.');
+  if (!fn()) { c.put(k, String(n + 1), 900); throw fehler_(status, text); }
+  c.remove(k);
+}
+function neuerBenutzer_(name, pw) { const salz = Utilities.getUuid(), u = { id: neueId_(), name, hash: hash_(pw, salz) }; anhaengen_('benutzer', [u.id, name, salz, u.hash]); return u; }
+
+/* ================= Eingaben prüfen ================= */
+function text_(w, feld, max) {
+  const s = typeof w === 'string' ? w.normalize('NFC').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().replace(/^[=+'@\-\s]+/, '') : '';
+  if (!s) throw fehler_(400, feld + ' fehlt.');
+  if (s.length > max) throw fehler_(400, feld + ' ist zu lang (höchstens ' + max + ' Zeichen).');
+  return s;
+}
+function datum_(w) {
+  if (typeof w !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(w) || isNaN(Date.parse(w)) || new Date(w).toISOString().slice(0, 10) !== w) throw fehler_(400, 'Bitte ein gültiges Datum wählen.');
+  return w;
+}
+function passwort_(w) {
+  if (typeof w !== 'string' || w.length < 4) throw fehler_(400, 'Das Passwort braucht mindestens 4 Zeichen.');
+  if (w.length > 200) throw fehler_(400, 'Das Passwort ist zu lang.');
+  return w;
+}
+function spielart_(b) {
+  const art = b.art === undefined ? 'knobeln' : b.art, d = b.durchgaenge === undefined ? 2 : b.durchgaenge;
+  if (art !== 'knobeln' && art !== 'kniffel') throw fehler_(400, 'Bitte das Spiel auswählen.');
+  if (!Number.isInteger(d) || d < 1 || d > 10) throw fehler_(400, 'Gesamtrunden: Bitte 1 bis 10 eingeben.');
+  return [art, d];
+}
+function werteNeu_(alt, neu, v, l) {
+  if (!neu || typeof neu !== 'object' || Array.isArray(neu)) throw fehler_(400, 'Ungültige Ergebnisse.');
+  const w = Object.assign({}, alt), kn = v.art === 'knobeln', anzahl = kn ? runden(l, v.durchgaenge).anzahl : 0;
+  Object.entries(neu).forEach(([k, x]) => {
+    const f = kn ? null : FELDER.find((y) => y.id === k);
+    if (kn ? !/^r[1-9]\d{0,4}$/.test(k) || Number(k.slice(1)) > anzahl : !f) throw fehler_(400, kn ? 'Diese Runde gibt es nicht.' : 'Unbekanntes Feld.');
+    if (x === null) delete w[k];
+    else if (kn ? typeof x === 'string' && /^[1-6]{3}$/.test(x) : x === 'X' || (Number.isInteger(x) && x >= 0 && x <= 999)) w[k] = x;
+    else throw fehler_(400, kn ? 'Bitte drei Würfel mit 1 bis 6 eingeben.' : f.name + ': Bitte eine ganze Zahl von 0 bis 999 oder X.');
+  });
+  return w;
+}
+function nameFrei_(l, name, ausser) {
+  if (l.some((t) => t.id !== ausser && t.name.toLowerCase() === name.toLowerCase())) throw fehler_(409, '„' + name + '“ gibt es schon. Bitte den Namen ergänzen, z. B. „' + name + ' jun.“');
+}
+function mussAktiv_() { const v = aktive_(); if (!v) throw fehler_(409, 'Es läuft keine Veranstaltung. Bitte zuerst eine starten.'); return v; }
+function finde_(l, id, text) { const x = l.find((y) => y.id === Number(id)); if (!x) throw fehler_(404, text); return x; }
+const holeV_ = (id) => finde_(veranstaltungen_(), id, 'Diese Veranstaltung gibt es nicht.');
+const holeT_ = (l, id) => finde_(l, id, 'Dieser Teilnehmer ist nicht mehr in der laufenden Veranstaltung.');
+function aktivSetzen_(id) { veranstaltungen_().forEach((v) => { const a = v.id === id ? 1 : 0; if (v.aktiv !== a) setzen_('veranstaltung', v.zeile, 4, [a]); }); }
+// Löscht alle Teilnehmer einer Veranstaltung (von unten nach oben, zusammenhängende Zeilen auf einmal)
+function tnLeeren_(vid) {
+  const z = tn_(vid).map((t) => t.zeile).sort((a, b) => b - a), sh = blatt_('teilnehmer');
+  sh.insertRowsAfter(sh.getMaxRows(), 1);
+  for (let i = 0; i < z.length;) { let n = 1; while (z[i + n] === z[i] - n) n++; sh.deleteRows(z[i] - n + 1, n); i += n; }
+}
+
+/* ================= Schnittstelle: [Methode, Muster, geschützt, Funktion] ================= */
+const WEGE = [
+  ['GET', /^rangliste$/, false, () => { const c = CacheService.getScriptCache().get('rang'); return c ? JSON.parse(c) : merken_(oeffentlich_(ansicht_(aktive_()))); }],
+  ['GET', /^logo$/, false, () => ({ bild: (zeilen_('logo')[0] || { z: [] }).z.join('') })],
+  ['GET', /^status$/, false, ({ ich }) => ({ eingerichtet: benutzer_().length > 0, codeNoetig: true, benutzer: ich && ich.name })],
+  ['POST', /^einrichten$/, false, ({ b }) => {
+    if (benutzer_().length) throw fehler_(409, 'Die App ist bereits eingerichtet.');
+    versuch_('code', () => String(b.code || '').trim() === props_().getProperty('CODE'), 'Der Einrichtungs-Code stimmt nicht.', 403);
+    return { token: token_(neuerBenutzer_(text_(b.name, 'Benutzername', 40), passwort_(b.passwort))) };
+  }],
+  ['POST', /^anmelden$/, false, ({ b }) => {
+    const name = String(b.name || '').trim().slice(0, 40).toLowerCase(), u = benutzer_().find((x) => x.name.toLowerCase() === name);
+    versuch_('login|' + name, () => hash_(String(b.passwort || '').slice(0, 200), u ? u.salz : 'x') === (u && u.hash), 'Benutzername oder Passwort stimmt nicht.', 401);
+    return { token: token_(u) };
+  }],
+  ['GET', /^stand$/, true, () => ansicht_(aktive_())],
+
+  ['POST', /^teilnehmer$/, true, ({ b }) => {
+    const v = mussAktiv_(), l = tn_(v.id), name = text_(b.name, 'Name', 40);
+    nameFrei_(l, name);
+    const id = neueId_(), nr = l.reduce((m, t) => Math.max(m, t.nr), 0) + 1;
+    anhaengen_('teilnehmer', [id, v.id, nr, name, 0, '{}']);
+    return Object.assign(neuerStand_(), { id, nr });
+  }],
+  ['PUT', /^teilnehmer\/(\d+)$/, true, ({ b, m }) => {
+    const v = mussAktiv_(), l = tn_(v.id), t = holeT_(l, m[1]), name = b.name === undefined ? t.name : text_(b.name, 'Name', 40);
+    if (b.name !== undefined) nameFrei_(l, name, t.id);
+    const w = werteNeu_(t.werte, b.werte || {}, v, l);
+    setzen_('teilnehmer', t.zeile, 4, [name, gesamt(w, v.art), JSON.stringify(w)]);
+    return neuerStand_();
+  }],
+  ['DELETE', /^teilnehmer\/(\d+)$/, true, ({ m }) => {
+    const v = mussAktiv_(), t = holeT_(tn_(v.id), m[1]), sh = blatt_('teilnehmer');
+    sichern_(v, 'vor Löschen eines Teilnehmers');
+    sh.insertRowsAfter(sh.getMaxRows(), 1); sh.deleteRow(t.zeile);
+    return neuerStand_();
+  }],
+
+  ['GET', /^veranstaltungen$/, true, () => {
+    const n = {}; alleTn_().forEach((t) => { n[t.vid] = (n[t.vid] || 0) + 1; });
+    return veranstaltungen_().map((v) => Object.assign({ anzahl: n[v.id] || 0 }, v)).sort((a, b) => b.aktiv - a.aktiv || (a.datum < b.datum ? 1 : a.datum > b.datum ? -1 : b.id - a.id));
+  }],
+  ['GET', /^veranstaltungen\/(\d+)$/, true, ({ m }) => ansicht_(holeV_(m[1]))],
+  ['POST', /^veranstaltungen$/, true, ({ b }) => {
+    const name = text_(b.name, 'Name der Veranstaltung', 60), d = datum_(b.datum), s = spielart_(b), id = neueId_();
+    anhaengen_('veranstaltung', [id, name, d, 0].concat(s)); SpreadsheetApp.flush(); aktivSetzen_(id);
+    return neuerStand_();
+  }],
+  ['PUT', /^veranstaltung$/, true, ({ b }) => {
+    const v = mussAktiv_(), d = b.durchgaenge === undefined ? v.durchgaenge : spielart_(b)[1];
+    setzen_('veranstaltung', v.zeile, 2, [text_(b.name, 'Name der Veranstaltung', 60), datum_(b.datum), 1, v.art, d]);
+    return neuerStand_();
+  }],
+  ['POST', /^veranstaltung\/zuruecksetzen$/, true, ({ b }) => {
+    const v = mussAktiv_();
+    if (b.id !== v.id) throw fehler_(409, 'Inzwischen läuft eine andere Veranstaltung. Bitte neu laden.');
+    if (b.was !== 'ergebnisse' && b.was !== 'alles') throw fehler_(400, 'Bitte auswählen, was zurückgesetzt wird.');
+    sichern_(v, 'vor Zurücksetzen');
+    if (b.was === 'alles') tnLeeren_(v.id); else tn_(v.id).forEach((t) => setzen_('teilnehmer', t.zeile, 5, [0, '{}']));
+    return neuerStand_();
+  }],
+  ['POST', /^veranstaltungen\/(\d+)\/oeffnen$/, true, ({ m }) => { aktivSetzen_(holeV_(m[1]).id); return neuerStand_(); }],
+
+  ['GET', /^einstellungen$/, true, ({ ich }) => ({ ich: ich.id, benutzer: benutzer_().map((u) => ({ id: u.id, name: u.name })), logo: Number(props_().getProperty('LOGO') || 0),
+    sicherungen: zeilen_('sicherung').map(({ z }) => ({ id: Number(z[0]), zeit: String(z[1]), grund: String(z[2]), name: String(z[3]) })).reverse().slice(0, 10) })],
+  ['POST', /^sicherungen\/(\d+)\/holen$/, true, ({ m }) => {
+    const s = zeilen_('sicherung').find((x) => Number(x.z[0]) === Number(m[1]));
+    if (!s) throw fehler_(404, 'Diese Sicherung gibt es nicht mehr.');
+    const d = JSON.parse(s.z.slice(4).join('')), id = neueId_();
+    anhaengen_('veranstaltung', [id, d.name + ' (Sicherung ' + String(s.z[1]) + ')', d.datum, 0, d.art, d.durchgaenge]);
+    d.teilnehmer.forEach((t) => anhaengen_('teilnehmer', [neueId_(), id, t.nr, t.name, gesamt(t.werte, d.art), JSON.stringify(t.werte)]));
+    return {};
+  }],
+  ['POST', /^benutzer$/, true, ({ b }) => {
+    const name = text_(b.name, 'Benutzername', 40), pw = passwort_(b.passwort);
+    if (benutzer_().some((u) => u.name.toLowerCase() === name.toLowerCase())) throw fehler_(409, 'Diesen Benutzernamen gibt es schon.');
+    neuerBenutzer_(name, pw); return {};
+  }],
+  ['DELETE', /^benutzer\/(\d+)$/, true, ({ m, ich }) => {
+    if (Number(m[1]) === ich.id) throw fehler_(409, 'Du kannst dich nicht selbst löschen.');
+    const u = benutzer_().find((x) => x.id === Number(m[1])); if (u) blatt_('benutzer').deleteRow(u.zeile); return {};
+  }],
+  ['PUT', /^passwort$/, true, ({ b, ich }) => {
+    versuch_('pw|' + ich.id, () => hash_(String(b.alt || ''), ich.salz) === ich.hash, 'Das bisherige Passwort stimmt nicht.', 403);
+    const salz = Utilities.getUuid(), h = hash_(passwort_(b.neu), salz);
+    setzen_('benutzer', ich.zeile, 3, [salz, h]); return { token: token_({ id: ich.id, hash: h }) };
+  }],
+  ['PUT', /^logo$/, true, ({ b }) => {
+    if (typeof b.bild !== 'string' || b.bild.length > 600000 || !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(b.bild)) throw fehler_(400, 'Bitte ein Bild als PNG oder JPG wählen.');
+    const sh = blatt_('logo'); if (sh.getLastRow() > 1) sh.getRange(2, 1, 1, sh.getMaxColumns()).clearContent();
+    SpreadsheetApp.flush(); anhaengen_('logo', teilen_(b.bild)); props_().setProperty('LOGO', String(Date.now())); return neuerStand_();
+  }],
+];
+
+function doGet() { return antwort_({ status: 200, daten: { app: 'Knobel-App' } }); }
+function doPost(e) {
+  try {
+    const r = JSON.parse(e.postData.contents);
+    if (props_().getProperty('SCHEMA') !== '1') mitSperre_(vorbereiten_);
+    for (const [methode, muster, geschuetzt, fn] of WEGE) {
+      const m = r.methode === methode && muster.exec(String(r.weg));
+      if (!m) continue;
+      const los = () => {
+        const ich = r.weg === 'rangliste' ? null : wer_(r.token);
+        if (geschuetzt && !ich) throw fehler_(401, 'Bitte neu anmelden.');
+        return fn({ b: r.daten || {}, m, ich });
+      };
+      return antwort_({ status: 200, daten: methode === 'GET' ? los() : mitSperre_(los) });
+    }
+    throw fehler_(404, 'Nicht gefunden.');
+  } catch (err) {
+    if (!err.status) console.error(err && err.stack || err);
+    return antwort_({ status: err.status || 500, fehler: err.status ? err.message : 'Da ging etwas schief. Bitte noch einmal versuchen.' });
+  }
+}
+function antwort_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
