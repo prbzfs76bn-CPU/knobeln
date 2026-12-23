@@ -604,8 +604,12 @@ async function einstellungen() {
         el('input', { name: 'anz', type: 'number', inputmode: 'numeric', min: 1, max: 10, value: stand.wuerfel, 'aria-label': 'Anzahl der Würfel' }), el('button', { class: 'haupt' }, 'Speichern'))),
     el('div', { class: 'karte' }, el('h2', {}, 'Vereinslogo'), el('div', {}, logoBild), datei, el('button', { onclick: () => datei.click() }, d.logo ? 'Logo ändern' : 'Logo auswählen')),
     el('div', { class: 'karte' }, el('h2', {}, 'Sicherungen'), el('p', { class: 'grau' }, 'Vor jedem Löschen und Zurücksetzen sichert die App automatisch.'),
+      d.sicherungen.length ? '' : el('p', {}, 'Es sind keine Sicherungen vorhanden.'),
       d.sicherungen.map((x) => el('div', { class: 'eintrag' }, el('div', {}, el('strong', {}, x.name), el('div', { class: 'grau' }, x.zeit + ' · ' + x.grund)),
-        el('button', { onclick: (e) => tun(e.currentTarget, () => api('POST', 'sicherungen/' + x.id + '/holen'), 'Liegt jetzt im Archiv') }, 'Ins Archiv holen')))),
+        el('button', { type: 'button', onclick: (e) => tun(e.currentTarget, () => api('POST', 'sicherungen/' + x.id + '/holen'), 'Liegt jetzt im Archiv') }, 'Ins Archiv holen'),
+        el('button', { type: 'button', class: 'rot', onclick: () => fragen('Sicherung löschen?', '„' + x.name + '“ vom ' + x.zeit + ' wird endgültig gelöscht. Deine Veranstaltungen und Ergebnisse bleiben.', 'Ja, löschen', async () => { await api('DELETE', 'sicherungen/' + x.id); await einstellungen(); }, 'Sicherung gelöscht') }, 'Löschen'))),
+      d.sicherungenAnzahl > d.sicherungen.length ? el('p', { class: 'grau' }, 'Angezeigt werden die letzten ' + d.sicherungen.length + ' von ' + d.sicherungenAnzahl + '.') : '',
+      d.sicherungenAnzahl > 1 ? el('button', { type: 'button', class: 'rot', style: 'width:100%;margin-top:14px', onclick: () => fragen('Alle Sicherungen löschen?', 'Alle ' + d.sicherungenAnzahl + ' Sicherungen werden endgültig gelöscht. Deine Veranstaltungen und Ergebnisse bleiben.', 'Ja, alle löschen', async () => { await api('DELETE', 'sicherungen'); await einstellungen(); }, 'Alle Sicherungen gelöscht') }, 'Alle Sicherungen löschen') : ''),
     el('div', { class: 'karte' }, el('h2', {}, 'Wer darf eintragen?'),
       d.benutzer.map((b) => el('div', { class: 'eintrag' }, el('div', {}, el('strong', {}, b.name), b.id === d.ich ? ' (du)' : ''),
         b.id === d.ich ? el('button', { onclick: passwortFenster }, 'Passwort ändern')

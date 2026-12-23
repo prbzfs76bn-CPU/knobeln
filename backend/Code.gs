@@ -405,7 +405,15 @@ const WEGE = [
   ['POST', /^veranstaltungen\/(\d+)\/oeffnen$/, true, ({ m }) => { aktivSetzen_(holeV_(m[1]).id); return neuerStand_(); }],
 
   ['GET', /^einstellungen$/, true, ({ ich }) => ({ ich: ich.id, benutzer: benutzer_().map((u) => ({ id: u.id, name: u.name })), logo: Number(props_().getProperty('LOGO') || 0),
-    sicherungen: zeilen_('sicherung').map(({ z }) => ({ id: Number(z[0]), zeit: String(z[1]), grund: String(z[2]), name: String(z[3]) })).reverse().slice(0, 10) })],
+    sicherungen: zeilen_('sicherung').map(({ z }) => ({ id: Number(z[0]), zeit: String(z[1]), grund: String(z[2]), name: String(z[3]) })).reverse().slice(0, 10), sicherungenAnzahl: zeilen_('sicherung').length })],
+  // Ohne Nummer: alle Sicherungen löschen
+  ['DELETE', /^sicherungen(?:\/(\d+))?$/, true, ({ m }) => {
+    const sh = blatt_('sicherung'), l = zeilen_('sicherung').filter((x) => m[1] === undefined || Number(x.z[0]) === Number(m[1]));
+    if (!l.length) { if (m[1] === undefined) return {}; throw fehler_(404, 'Diese Sicherung gibt es nicht mehr.'); }
+    sh.insertRowsAfter(sh.getMaxRows(), l.length);
+    l.reverse().forEach((x) => sh.deleteRow(x.zeile));
+    return {};
+  }],
   ['POST', /^sicherungen\/(\d+)\/holen$/, true, ({ m }) => {
     const s = zeilen_('sicherung').find((x) => Number(x.z[0]) === Number(m[1]));
     if (!s) throw fehler_(404, 'Diese Sicherung gibt es nicht mehr.');
