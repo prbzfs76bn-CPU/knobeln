@@ -61,7 +61,7 @@ function rangliste(teilnehmer, art) {
 
 /* ================= Tabelle ================= */
 const BLATT = {
-  veranstaltung: ['Veranstaltungen', ['ID', 'Name', 'Datum', 'Aktiv', 'Spiel', 'Gesamtrunden', 'Beendet', 'Verborgen']],
+  veranstaltung: ['Veranstaltungen', ['ID', 'Name', 'Datum', 'Aktiv', 'Spiel', 'Gesamtrunden', 'Beendet', 'Verborgen', 'Automatik']],
   teilnehmer: ['Teilnehmer', ['ID', 'Veranstaltung', 'Nr', 'Name', 'Gesamt', 'Ergebnisse']],
   benutzer: ['Benutzer', ['ID', 'Name', 'Salz', 'Passwort']],
   sicherung: ['Sicherungen', ['ID', 'Zeit', 'Grund', 'Veranstaltung', 'Daten']],
@@ -107,28 +107,67 @@ function neueId_() { const n = Number(props_().getProperty('ZAEHLER')) + 1; prop
 const alsTag_ = (w) => (w instanceof Date ? Utilities.formatDate(w, 'Europe/Berlin', 'yyyy-MM-dd') : String(w));
 const teilen_ = (s) => s.match(new RegExp('[\\s\\S]{1,' + STUECK + '}', 'g')) || [''];
 
-const veranstaltungen_ = () => zeilen_('veranstaltung').map(({ zeile, z }) => ({ zeile, id: Number(z[0]), name: String(z[1]), datum: alsTag_(z[2]), aktiv: String(z[3]) === '1' ? 1 : 0, art: String(z[4]), durchgaenge: Number(z[5]), beendet: String(z[6]) === '1', verborgen: String(z[7]) === '1' }));
+const veranstaltungen_ = () => zeilen_('veranstaltung').map(({ zeile, z }) => ({ zeile, id: Number(z[0]), name: String(z[1]), datum: alsTag_(z[2]), aktiv: String(z[3]) === '1' ? 1 : 0, art: String(z[4]), durchgaenge: Number(z[5]), beendet: String(z[6]) === '1', verborgen: String(z[7]) === '1', automatik: automatikLesen_(z[8]) }));
 const alleTn_ = () => zeilen_('teilnehmer').map(({ zeile, z }) => ({ zeile, vid: Number(z[1]), id: Number(z[0]), nr: Number(z[2]), name: String(z[3]), werte: JSON.parse(z[5] || '{}') }));
 const tn_ = (vid) => alleTn_().filter((t) => t.vid === vid).sort((a, b) => a.nr - b.nr);
 const aktive_ = () => veranstaltungen_().find((v) => v.aktiv) || null;
 const benutzer_ = () => zeilen_('benutzer').map(({ zeile, z }) => ({ zeile, id: Number(z[0]), name: String(z[1]), salz: String(z[2]), hash: String(z[3]) }));
 
-function ansicht_(v) {
-  const l = v ? tn_(v.id) : [];
-  return { felder: FELDER, wuerfel: wuerfel_(), veranstaltung: v, runden: v && v.art === 'knobeln' ? runden(l, v.durchgaenge) : null,
-    teilnehmer: v ? rangliste(l, v.art).map((t) => ({ id: t.id, nr: t.nr, name: t.name, werte: t.werte, gesamt: t.gesamt, platz: t.platz })) : [] };
+/* ================= Rangliste verbergen: von Hand oder automatisch =================
+ * Spalte „Automatik“: leer = aus, sonst „Startzeit|Sekunden“ (0 Sekunden = App entscheidet selbst).
+ * Es läuft kein Zeitgeber: Bei jeder Abfrage wird aus der Uhrzeit berechnet, was gerade gilt.
+ *   Feste Zeit:        abwechselnd so lange sichtbar, so lange verborgen.
+ *   App entscheidet:   - erste Runde des Spiels: sichtbar
+ *                      - letzte Runde einer Gesamtrunde bis zur Entscheidung „weiterspielen“: verborgen
+ *                      - dazwischen: alle 2 bis 3,5 Minuten kurz verborgen, bei knappem Stand länger
+ */
+function automatikLesen_(w) { const m = /^(\d+)\|(\d+)$/.exec(String(w || '')); return m ? { start: Number(m[1]), sekunden: Number(m[2]) } : null; }
+function zufallsZahl_(a, i) { let h = Math.imul((a % 1000003) + i * 7919, 2654435761); h ^= h >>> 15; h = Math.imul(h, 2246822519); h ^= h >>> 13; return (h >>> 0) / 4294967296; }
+function istVerborgen_(p, jetzt) {
+  if (p.beendet || !p.anzahl) return false;
+  const a = p.automatik;
+  if (!a) return p.hand;
+  let t = Math.max(0, (jetzt - a.start) / 1000);
+  if (a.sekunden) return Math.floor(t / a.sekunden) % 2 === 1;
+  if (p.anfang) return false;
+  if (p.finale) return true;
+  for (let i = 0; i < 2000; i++) {
+    const dauer = 120 + 90 * zufallsZahl_(a.start, i);
+    if (t < dauer) return t > dauer * (p.knapp ? 0.55 : 0.72);
+    t -= dauer;
+  }
+  return false;
+}
+function lage_(v, l, ru) {
+  const n = l.length, kn = v.art === 'knobeln' && n > 1;
+  return { beendet: v.beendet, anzahl: n, hand: v.verborgen, automatik: v.automatik,
+    anfang: kn ? ru.offen === 1 : !l.some((t) => t.gesamt > 0),
+    finale: kn && (!ru.offen || ru.offen % n === 0),
+    knapp: n > 1 && l[0].gesamt - l[1].gesamt <= 60 };
 }
 const wuerfel_ = () => Number(props_().getProperty('WUERFEL') || 3);
-function oeffentlich_(a) {
-  const v = a.veranstaltung, zu = !!(v && v.verborgen && !v.beendet);
-  return { veranstaltung: v && { name: v.name, datum: v.datum, beendet: v.beendet }, verborgen: zu,
-    // Verborgen: nur die Namen der besten fünf, alphabetisch und ohne Punkte – niemand kann den Stand ablesen
-    kandidaten: zu ? a.teilnehmer.slice(0, 5).map((t) => t.name).sort((x, y) => x.localeCompare(y)) : [], anzahl: a.teilnehmer.length, logo: Number(props_().getProperty('LOGO') || 0),
-    runden: a.runden && a.runden.anzahl ? { anzahl: a.runden.anzahl, offen: a.runden.offen } : null, liste: zu ? [] : a.teilnehmer.map((t) => ({ platz: t.platz, nr: t.nr, name: t.name, gesamt: t.gesamt })) };
+function ansicht_(v) {
+  const l = v ? tn_(v.id) : [], ru = v && v.art === 'knobeln' ? runden(l, v.durchgaenge) : null, rang = v ? rangliste(l, v.art) : [];
+  const lage = v ? lage_(v, rang, ru) : null;
+  return { felder: FELDER, wuerfel: wuerfel_(), veranstaltung: v && Object.assign({}, v, { verborgen: istVerborgen_(lage, Date.now()) }), runden: ru, lage,
+    teilnehmer: rang.map((t) => ({ id: t.id, nr: t.nr, name: t.name, werte: t.werte, gesamt: t.gesamt, platz: t.platz })) };
+}
+// Beide Fassungen (sichtbar und verborgen) kommen in den Zwischenspeicher, welche gilt, entscheidet die Uhrzeit der Abfrage.
+function paket_(a) {
+  const v = a.veranstaltung;
+  return { lage: a.lage, fest: { veranstaltung: v && { name: v.name, datum: v.datum, beendet: v.beendet }, anzahl: a.teilnehmer.length, logo: Number(props_().getProperty('LOGO') || 0),
+    runden: a.runden && a.runden.anzahl ? { anzahl: a.runden.anzahl, offen: a.runden.offen } : null },
+  // Verborgen: nur die Namen der besten fünf, alphabetisch und ohne Punkte – niemand kann den Stand ablesen
+  kandidaten: a.teilnehmer.slice(0, 5).map((t) => t.name).sort((x, y) => x.localeCompare(y)),
+  liste: a.teilnehmer.map((t) => ({ platz: t.platz, nr: t.nr, name: t.name, gesamt: t.gesamt })) };
+}
+function oeffentlich_(p) {
+  const zu = !!p.lage && istVerborgen_(p.lage, Date.now());
+  return Object.assign({ verborgen: zu, kandidaten: zu ? p.kandidaten : [], liste: zu ? [] : p.liste }, p.fest);
 }
 // Die Fernseher fragen oft nach – deshalb kommt die Antwort aus dem schnellen Zwischenspeicher.
-function merken_(o) { const s = JSON.stringify(o); if (s.length < 30000) CacheService.getScriptCache().put('rang', s, 60); else CacheService.getScriptCache().remove('rang'); return o; }
-function neuerStand_() { SpreadsheetApp.flush(); const a = ansicht_(aktive_()); merken_(oeffentlich_(a)); return { stand: a }; }
+function merken_(p) { const t = JSON.stringify(p); if (t.length < 30000) CacheService.getScriptCache().put('rang2', t, 60); else CacheService.getScriptCache().remove('rang2'); return p; }
+function neuerStand_() { SpreadsheetApp.flush(); const a = ansicht_(aktive_()); merken_(paket_(a)); return { stand: a }; }
 
 /* ================= Sicherungen ================= */
 function sichern_(v, grund) {
@@ -215,7 +254,7 @@ function tnLeeren_(vid) {
 
 /* ================= Schnittstelle: [Methode, Muster, geschützt, Funktion] ================= */
 const WEGE = [
-  ['GET', /^rangliste$/, false, () => { const c = CacheService.getScriptCache().get('rang'); return c ? JSON.parse(c) : merken_(oeffentlich_(ansicht_(aktive_()))); }],
+  ['GET', /^rangliste$/, false, () => { const c = CacheService.getScriptCache().get('rang2'); return oeffentlich_(c ? JSON.parse(c) : merken_(paket_(ansicht_(aktive_())))); }],
   ['GET', /^logo$/, false, () => ({ bild: (zeilen_('logo')[0] || { z: [] }).z.join('') })],
   ['GET', /^status$/, false, ({ ich }) => ({ eingerichtet: benutzer_().length > 0, codeNoetig: true, benutzer: ich && ich.name })],
   ['POST', /^einrichten$/, false, ({ b }) => {
@@ -304,7 +343,15 @@ const WEGE = [
     const v = mussAktiv_();
     if (b.id !== v.id) throw fehler_(409, 'Inzwischen läuft eine andere Veranstaltung. Bitte neu laden.');
     nichtBeendet_(v);
-    setzen_('veranstaltung', 1, 7, ['Beendet', 'Verborgen']); setzen_('veranstaltung', v.zeile, 8, [b.verborgen === true ? 1 : 0]);
+    setzen_('veranstaltung', 1, 7, ['Beendet', 'Verborgen', 'Automatik']); setzen_('veranstaltung', v.zeile, 8, [b.verborgen === true ? 1 : 0, '']); // von Hand schaltet die Automatik aus
+    return neuerStand_();
+  }],
+  ['POST', /^automatik$/, true, ({ b }) => {
+    const v = mussAktiv_(), sek = Math.round(Number(b.sekunden || 0));
+    if (b.id !== v.id) throw fehler_(409, 'Inzwischen läuft eine andere Veranstaltung. Bitte neu laden.');
+    nichtBeendet_(v);
+    if (b.an && b.sekunden !== 0 && !(sek >= 10 && sek <= 3600)) throw fehler_(400, 'Bitte eine Zeit zwischen 10 Sekunden und 60 Minuten eingeben.');
+    setzen_('veranstaltung', 1, 7, ['Beendet', 'Verborgen', 'Automatik']); setzen_('veranstaltung', v.zeile, 8, [0, b.an ? Date.now() + '|' + sek : '']);
     return neuerStand_();
   }],
   ['POST', /^veranstaltung\/beenden$/, true, ({ b }) => {

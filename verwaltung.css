@@ -141,3 +141,11 @@ dialog .ergebnis.warn{font-size:20px;color:var(--rot);line-height:38px}
 .runde h2{font-size:24px}
 .fertig button{margin-top:12px}
 @media(max-width:640px){.runde h2{font-size:19px}#steuerbox button{font-size:16px}}
+#autobox:empty{display:none}
+#autobox{background:#fff;border:1px solid var(--rand);border-radius:14px;padding:12px;margin-bottom:14px}
+#autobox .umschalter{margin:0 0 10px}
+#autobox .umschalter button{min-height:46px;padding:6px}
+#autobox p{font-size:16px;font-weight:600;text-align:center}
+#autobox form{justify-content:center;margin-bottom:10px}
+.zeit{display:flex;align-items:center;gap:10px;margin:0}
+.zeit input{width:90px;min-height:50px;margin:0;text-align:center;font-weight:700}

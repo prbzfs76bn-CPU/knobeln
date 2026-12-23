@@ -155,7 +155,7 @@ function ergebnisse(nurListe) {
   feldFuer = !!v.beendet;
   inhalt.replaceChildren(
     el('div', { class: 'umschalter' }, kn && !v.beendet && um('runde', 'Eintragen'), um('platz', 'Rangliste'), um('nr', kn ? 'Teilnehmer' : 'Eingabeliste')),
-    v.beendet ? beendetKarte() : el('div', { id: 'steuerbox' }),
+    v.beendet ? beendetKarte() : el('div', { id: 'steuerbox' }), v.beendet ? '' : el('div', { id: 'autobox' }),
     ...(sortierung === 'nr' && !v.beendet ? [
       el('div', { class: 'karte' }, formular({ class: 'reihe' }, (k, f) => {
         const name = f.neu.value.trim();
@@ -175,8 +175,33 @@ function steuerung() {
   if (!stand.teilnehmer.length || v.beendet) return [];
   return [el('button', { type: 'button', class: v.verborgen ? 'haupt' : '', 'aria-pressed': v.verborgen ? 'true' : 'false', onclick: (e) => tun(e.currentTarget, async () => {
     await api('POST', 'verbergen', { id: v.id, verborgen: !v.verborgen }); ergebnisse(true);
-  }, v.verborgen ? 'Der Fernseher zeigt wieder die Rangliste' : 'Die Rangliste ist auf dem Fernseher verborgen') }, v.verborgen ? 'Rangliste Gesamt' : 'Rangliste verbergen'),
+  }, (v.automatik ? 'Automatik aus. ' : '') + (v.verborgen ? 'Der Fernseher zeigt wieder die Rangliste' : 'Die Rangliste ist auf dem Fernseher verborgen')) }, v.verborgen ? 'Rangliste Gesamt' : 'Rangliste verbergen'),
+  el('button', { type: 'button', class: v.automatik ? 'haupt' : '', 'aria-pressed': v.automatik ? 'true' : 'false', onclick: (e) => tun(e.currentTarget, () => automatik(!v.automatik, 0), v.automatik ? 'Automatik aus' : 'Automatik an – die App entscheidet selbst') }, v.automatik ? 'Automatik an' : 'Automatik'),
   el('button', { type: 'button', class: 'rot', onclick: beendenFragen }, 'Spiel beenden')];
+}
+async function automatik(an, sekunden) { festeZeit = false; await api('POST', 'automatik', { id: stand.veranstaltung.id, an, sekunden }); ergebnisse(true); }
+// Nur neu aufbauen, wenn sich etwas geändert hat – sonst ginge beim Tippen die Zeiteingabe verloren
+let festeZeit = false;
+function steuerZeigen() {
+  const sb = document.getElementById('steuerbox'), ab = document.getElementById('autobox'), v = stand.veranstaltung;
+  if (!sb || !ab) return;
+  const a = v.automatik, da = stand.teilnehmer.length > 0, k1 = [da, v.id, v.verborgen, !!a].join(), k2 = [da, v.id, a && a.start, a && a.sekunden, festeZeit].join();
+  if (sb.dataset.k !== k1) { sb.dataset.k = k1; sb.replaceChildren(...steuerung()); }
+  if (ab.dataset.k !== k2) { ab.dataset.k = k2; ab.replaceChildren(...(a && da ? automatikFeld(a) : [])); }
+  const st = document.getElementById('autostatus');
+  if (st) st.textContent = 'Fernseher gerade: ' + (v.verborgen ? 'Rangliste verborgen' : 'Rangliste sichtbar');
+}
+function automatikFeld(a) {
+  const fest = festeZeit || a.sekunden > 0;
+  return [el('div', { class: 'umschalter' },
+    el('button', { type: 'button', class: fest ? '' : 'an', onclick: (e) => (a.sekunden ? tun(e.currentTarget, () => automatik(true, 0), 'Die App entscheidet jetzt selbst') : (festeZeit = false, steuerZeigen())) }, 'App entscheidet'),
+    el('button', { type: 'button', class: fest ? 'an' : '', onclick: () => { festeZeit = true; steuerZeigen(); } }, 'Feste Zeit')),
+  fest ? formular({ class: 'reihe' }, (k, f) => tun(k, async () => {
+    const m = Number(f.minuten.value.trim().replace(',', '.'));
+    if (!(m >= 0.17 && m <= 60)) throw new Error('Bitte Minuten eingeben, zum Beispiel 2 oder 0,5.');
+    await automatik(true, Math.round(m * 60));
+  }, 'Zeit übernommen'), el('label', { class: 'zeit' }, 'Wechsel alle', el('input', { name: 'minuten', inputmode: 'decimal', maxlength: 4, autocomplete: 'off', value: a.sekunden ? String(Math.round(a.sekunden / 6) / 10).replace('.', ',') : '2' }), 'Minuten'), el('button', { class: 'haupt' }, 'Übernehmen')) : '',
+  el('p', { id: 'autostatus', class: 'grau', role: 'status' })];
 }
 // ---------- Gesamtrunden ----------
 const proGesamt = () => stand.teilnehmer.length || 1;
@@ -230,7 +255,7 @@ const ausgabe = (v) => [
   el('button', { type: 'button', onclick: (e) => tun(e.currentTarget, async () => excelLaden(await api('GET', 'veranstaltungen/' + v.id))) }, 'Excel-Datei')];
 const medaille = (t) => (t.platz <= 3 && t.gesamt > 0 ? ' p' + t.platz : '');
 function liste() {
-  const sb = document.getElementById('steuerbox'); if (sb) sb.replaceChildren(...steuerung());
+  steuerZeigen();
   if (sortierung === 'runde') { rundeZeigen(); return; }
   const nachNr = sortierung === 'nr', s = nachNr ? suche.trim().toLocaleLowerCase('de') : '', kn = istKnobeln();
   let l = stand.teilnehmer.filter((t) => t.name.toLocaleLowerCase('de').includes(s));
