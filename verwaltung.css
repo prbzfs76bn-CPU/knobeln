@@ -134,3 +134,4 @@ dialog .ergebnis.warn{font-size:20px;color:var(--rot);line-height:38px}
 .siegerkarte p{font-size:21px;font-weight:700}
 .siegerkarte button{margin-top:14px}
 .umschalter button:first-child{border-left:2px solid var(--gruen)}
+.runde .gesamtrunde{font-weight:700}

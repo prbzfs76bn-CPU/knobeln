@@ -21,8 +21,10 @@
     document.body.className = document.body.className.replace(/\bklein\b/g, '').trim() + (klein ? ' klein' : '');
     $('titel').textContent = v ? v.name : 'Knobeln';
     var r = daten.runden, tag = v ? v.datum.split('-').reverse().join('.') : '';
-    $('r1').textContent = r ? (r.offen && !v.beendet ? 'Runde ' + r.offen + ' von ' + r.anzahl : 'Endstand') : v && v.beendet ? 'Endstand' : '';
-    $('r2').textContent = r && r.offen && !v.beendet ? r.beginnt + ' beginnt' : tag;
+    // Auf dem Fernseher steht nur die Gesamtrunde (jeder hat einmal angefangen), nicht die Spielrunde.
+    var proGesamt = l.length, gr = r && proGesamt ? Math.ceil((r.offen || r.anzahl) / proGesamt) : 0;
+    $('r1').textContent = v && v.beendet ? 'Endstand' : gr ? 'Gesamtrunde ' + gr + ' von ' + Math.ceil(r.anzahl / proGesamt) : '';
+    $('r2').textContent = tag;
     var ende = istEnde(daten);
     if (daten.logo !== logo) { logo = daten.logo; $('logo').hidden = true; knobel.logo(logo).then(function (b) { if (b) { $('logo').src = b; $('logo').hidden = false; } }, function () { logo = -1; }); }
     $('spalten').style.visibility = l.length ? '' : 'hidden';
@@ -64,12 +66,13 @@
 
   /* ---------- Sieger-Anzeige mit Feuerwerk ---------- */
   function gleicheRunde(a, b) { return a.veranstaltung && b.veranstaltung && a.veranstaltung.name === b.veranstaltung.name && a.veranstaltung.datum === b.veranstaltung.datum; }
-  function istEnde(d) { return !!(d.veranstaltung && d.liste.length && (d.veranstaltung.beendet || (d.runden && !d.runden.offen))); }
+  // Krönung nur über „Spiel beenden“
+  function istEnde(d) { return !!(d.veranstaltung && d.liste.length && d.veranstaltung.beendet); }
   function feiern(a, b) {
     if (!gleicheRunde(a, b) || (istEnde(a) && !istEnde(b))) { siegWeg(); return; }
     var s = b.runden && b.runden.sieger, v = a.runden && a.runden.sieger, folge = [];
-    if (s && (!v || s.runde > v.runde)) folge.push(['Runde ' + s.runde + ' gewonnen', s.namen, s.punkte + ' Punkte', 9000]);
-    if ((istEnde(b) && !istEnde(a)) || (b.veranstaltung.beendet && !a.veranstaltung.beendet)) {
+    if (s && (!v || s.runde > v.runde)) folge.push(['Rundensieger', s.namen, s.punkte + ' Punkte', 9000]);
+    if (istEnde(b) && !istEnde(a)) {
       var erste = b.liste.filter(function (t) { return t.platz === 1; });
       folge.push([erste.length > 1 ? 'Gesamtsieger (Gleichstand)' : 'Gesamtsieger', erste.map(function (t) { return t.name; }), erste[0].gesamt + ' Punkte', 25000]);
     }

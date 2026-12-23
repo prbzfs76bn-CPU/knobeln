@@ -176,7 +176,7 @@ function beendenFragen() {
     for (let r = stand.runden.anzahl; r > 0 && !hinweis; r--) {
       const fehlt = stand.teilnehmer.filter((t) => !t.werte['r' + r]);
       if (fehlt.length === stand.teilnehmer.length) continue;
-      if (fehlt.length) hinweis = 'Achtung: In Runde ' + r + ' fehlt noch: ' + fehlt.map((t) => t.name).join(', ') + '.';
+      if (fehlt.length) hinweis = 'Achtung: In Spielrunde ' + r + ' fehlt noch: ' + fehlt.map((t) => t.name).join(', ') + '.';
       break;
     }
   }
@@ -217,7 +217,7 @@ function liste() {
       const voll = kn ? Object.keys(t.werte).length : stand.felder.filter((f) => t.werte[f.id] !== undefined).length;
       return el('button', { type: 'button', class: 'tn' + (nachNr ? '' : medaille(t)), onclick: () => (stand.veranstaltung.beendet ? meldung('Das Spiel ist beendet. Zum Ändern „Weiterspielen“ antippen.', true) : kn ? spieler(t.id) : bearbeiten(t.id)) },
         el('span', { class: 'nr' }, nachNr ? t.nr : t.platz + '.'), el('span', { class: 'na' }, t.name),
-        el('span', { class: 'st' }, voll + ' von ' + (kn ? stand.runden.anzahl + ' Runden' : stand.felder.length + ' Feldern')), el('span', { class: 'pu' }, t.gesamt));
+        el('span', { class: 'st' }, voll + ' von ' + (kn ? stand.runden.anzahl + ' Spielrunden' : stand.felder.length + ' Feldern')), el('span', { class: 'pu' }, t.gesamt));
     }), ...neue.map((x) => el('div', { class: 'tn' }, el('span', { class: 'nr' }, '…'), el('span', { class: 'na' }, x.name), el('span', { class: 'st' }, 'wird gespeichert'))));
 }
 
@@ -296,9 +296,9 @@ function rundeZeigen() {
   if (!l.some((t) => t.id === aktiv)) { const x = l.find((t) => !t.werte[k]); aktiv = x ? x.id : null; puffer = ''; }
   const weiter = (x) => () => { runde += x; aktiv = null; puffer = ''; rundeZeigen(); };
   listenBox.replaceChildren(
-    !stand.runden.offen ? el('p', { class: 'fertig' }, 'Alle Runden sind gespielt.') : '',
+    !stand.runden.offen ? el('p', { class: 'fertig' }, 'Alle Runden sind gespielt. Zur Siegerehrung unten „Spiel beenden“ antippen.') : '',
     el('div', { class: 'runde' }, el('button', { type: 'button', 'aria-label': 'Vorige Runde', disabled: runde <= 1, onclick: weiter(-1) }, '‹'),
-      el('div', {}, el('h2', {}, 'Runde ' + runde + ' von ' + n), el('p', {}, el('strong', {}, l[0].name), ' beginnt' + (d > 1 ? ' · Gesamtrunde ' + Math.ceil(runde / l.length) : '')), el('p', { id: 'speicher', role: 'status' })),
+      el('div', {}, el('h2', {}, 'Spielrunde ' + runde + ' von ' + n), el('p', { class: 'gesamtrunde' }, 'Gesamtrunde ' + Math.ceil(runde / l.length) + ' von ' + Math.max(d, Math.ceil(n / l.length))), el('p', {}, el('strong', {}, l[0].name), ' beginnt'), el('p', { id: 'speicher', role: 'status' })),
       el('button', { type: 'button', 'aria-label': 'Nächste Runde', disabled: runde >= n, onclick: weiter(1) }, '›')),
     ...l.map((t) => {
       const w = t.werte[k], an = t.id === aktiv, neu = an && puffer;
@@ -376,7 +376,7 @@ function uebernehmen(wert) {
   if (rest) aktiv = rest.id;
   else {
     const max = Math.max(...l.map((t) => punkte(t.werte[k])));
-    meldung(voll ? l[i].name + ' geändert' : 'Runde ' + runde + ' ist fertig. Gewonnen: ' + l.filter((t) => punkte(t.werte[k]) === max).map((t) => t.name).join(' und ') + ' (' + max + ')', !voll);
+    meldung(voll ? l[i].name + ' geändert' : 'Spielrunde ' + runde + ' ist fertig. Gewonnen: ' + l.filter((t) => punkte(t.werte[k]) === max).map((t) => t.name).join(' und ') + ' (' + max + ')', !voll);
     aktiv = null; if (stand.runden.offen) runde = stand.runden.offen;
   }
   rundeZeigen();
@@ -395,7 +395,7 @@ function spieler(id) {
   oeffnen(true, el('h2', {}, 'Nr. ' + t.nr + ' · ' + t.gesamt + ' Punkte'),
     formular({}, (k, f) => tun(k, async () => { await api('PUT', 'teilnehmer/' + id, { name: f.pname.value }); schliessen(); await auffrischen(); }, 'Gespeichert'),
       eingabe('pname', 'Name', { value: t.name, maxlength: 40 }),
-      el('div', { class: 'runden' }, gespielt.length ? gespielt.map((r) => el('button', { type: 'button', onclick: hin(r) }, el('span', {}, 'Runde ' + r), el('span', { class: 'grau' }, wurfText(t.werte['r' + r])), el('strong', {}, punkte(t.werte['r' + r])))) : el('p', { class: 'grau' }, 'Noch keine Ergebnisse.')),
+      el('div', { class: 'runden' }, gespielt.length ? gespielt.map((r) => el('button', { type: 'button', onclick: hin(r) }, el('span', {}, 'Spielrunde ' + r), el('span', { class: 'grau' }, wurfText(t.werte['r' + r])), el('strong', {}, punkte(t.werte['r' + r])))) : el('p', { class: 'grau' }, 'Noch keine Ergebnisse.')),
       el('div', { class: 'knoepfe' }, el('button', { class: 'haupt' }, 'Name speichern'), el('button', { type: 'button', onclick: schliessen }, 'Schließen'),
         el('button', { type: 'button', class: 'rot', onclick: () => fragen('Teilnehmer löschen?', '„' + t.name + '“ wird mit allen Ergebnissen gelöscht.', 'Löschen', async () => { await api('DELETE', 'teilnehmer/' + id); await auffrischen(); }, 'Gelöscht') }, 'Löschen'))));
 }
