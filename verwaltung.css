@@ -151,3 +151,11 @@ dialog .ergebnis.warn{font-size:20px;color:var(--rot);line-height:38px}
 .zeit input{width:90px;min-height:50px;margin:0;text-align:center;font-weight:700}
 #steuerbox{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 @media(min-width:900px){#steuerbox{grid-template-columns:repeat(4,1fr)}}
+.mehrere{display:flex;justify-content:flex-end;align-items:center;gap:12px;margin-bottom:12px}
+.mehrere strong{flex:1}
+.mehrere button{min-height:46px;padding:8px 16px}
+.haken{width:34px;height:34px;flex:none;margin-right:16px;border:2px solid var(--rand);border-radius:9px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:22px;background:#fff;color:#fff}
+.tn.weg{background:#f9e4e2;border-color:var(--rot)}
+.tn.weg .haken{background:var(--rot);border-color:var(--rot)}
+.loeschleiste{position:sticky;bottom:0;display:flex;gap:12px;background:#f3f6f4;padding:12px 0 max(12px,env(safe-area-inset-bottom));z-index:2}
+.loeschleiste button{flex:1}

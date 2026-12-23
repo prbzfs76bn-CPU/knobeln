@@ -27,8 +27,9 @@ const istFrisch = () => { const f = Date.now() - frisch < 3000; frisch = 0; retu
 async function api(methode, weg, daten) {
   if (methode !== 'GET') schreibNr++;
   // Erst alle Eingaben sichern, dann z. B. beenden oder weiterspielen
-  if (methode !== 'GET' && weg.startsWith('veranstaltung')) for (let i = 0; i < 60 && anzahlWartend(); i++) await new Promise((ok) => setTimeout(ok, 200));
-  if (methode !== 'GET' && weg.startsWith('veranstaltung') && anzahlWartend()) throw new Error('Es wird noch gespeichert. Bitte einen Moment warten.');
+  const erstSichern = methode !== 'GET' && (weg.startsWith('veranstaltung') || weg === 'teilnehmer/loeschen');
+  if (erstSichern) for (let i = 0; i < 60 && anzahlWartend(); i++) await new Promise((ok) => setTimeout(ok, 200));
+  if (erstSichern && anzahlWartend()) throw new Error('Es wird noch gespeichert. Bitte einen Moment warten.');
   try {
     const d = await knobel.rufen(methode, weg, daten);
     if (d.token) knobel.token(d.token);
@@ -137,6 +138,7 @@ const PUNKTE = { 1: 100, 2: 2, 3: 3, 4: 4, 5: 5, 6: 60 };
 const punkte = (w) => (typeof w === 'number' ? w : [...w].reduce((s, z) => s + PUNKTE[z], 0));
 const wurfText = (w) => (typeof w === 'number' ? '' : [...w].join('-'));
 const istKnobeln = () => stand.veranstaltung && stand.veranstaltung.art === 'knobeln';
+let auswahl = null; // null = normal, sonst Menge der angetippten Teilnehmer beim Löschen
 let listenBox, feldFuer = false; // feldFuer: zeigt die Ansicht gerade ein beendetes Spiel?
 function ergebnisse(nurListe) {
   const v = stand.veranstaltung;
@@ -150,7 +152,7 @@ function ergebnisse(nurListe) {
   if (v.beendet && sortierung === 'runde') sortierung = 'platz';
   if (!kn && sortierung === 'runde') sortierung = 'nr';
   listenBox = el('div');
-  const um = (id, t) => el('button', { type: 'button', class: sortierung === id ? 'an' : '', onclick: () => { sortierung = id; if (id === 'runde') { runde = null; aktiv = null; puffer = ''; } ergebnisse(); } }, t);
+  const um = (id, t) => el('button', { type: 'button', class: sortierung === id ? 'an' : '', onclick: () => { sortierung = id; auswahl = null; if (id === 'runde') { runde = null; aktiv = null; puffer = ''; } ergebnisse(); } }, t);
   const eintragenAn = sortierung === 'runde' && !v.beendet;
   feldFuer = !!v.beendet;
   inhalt.replaceChildren(
@@ -263,13 +265,37 @@ function liste() {
   if (nachNr) l = [...l].sort((a, b) => a.nr - b.nr);
   const neue = nachNr ? wartend.namen.filter((x) => x.v === stand.veranstaltung.id) : [];
   if (!l.length && !neue.length) { listenBox.replaceChildren(el('p', { class: 'leer' }, stand.teilnehmer.length ? 'Kein Name gefunden.' : nachNr ? 'Noch keine Teilnehmer. Oben die Namen in Sitzreihenfolge eintragen.' : 'Noch keine Teilnehmer.')); return; }
-  listenBox.replaceChildren(el('div', { class: 'kopfzeile' }, el('span', {}, nachNr ? 'Nr.' : 'Platz'), el('span', {}, 'Name'), el('span', {}, 'Gesamt')),
+  if (auswahl && (!nachNr || stand.veranstaltung.beendet)) auswahl = null;
+  if (auswahl) { auswaehlen(l); return; }
+  const mehrere = nachNr && !stand.veranstaltung.beendet && stand.teilnehmer.length > 1;
+  listenBox.replaceChildren(mehrere ? el('div', { class: 'mehrere' }, el('button', { type: 'button', onclick: () => { auswahl = new Set(); liste(); } }, 'Mehrere löschen')) : '',
+    el('div', { class: 'kopfzeile' }, el('span', {}, nachNr ? 'Nr.' : 'Platz'), el('span', {}, 'Name'), el('span', {}, 'Gesamt')),
     ...l.map((t) => {
       const voll = kn ? Object.keys(t.werte).length : stand.felder.filter((f) => t.werte[f.id] !== undefined).length;
       return el('button', { type: 'button', class: 'tn' + (nachNr ? '' : medaille(t)), onclick: () => (stand.veranstaltung.beendet ? meldung('Das Spiel ist beendet. Zum Ändern „Weiterspielen“ antippen.', true) : kn ? spieler(t.id) : bearbeiten(t.id)) },
         el('span', { class: 'nr' }, nachNr ? t.nr : t.platz + '.'), el('span', { class: 'na' }, t.name),
         el('span', { class: 'st' }, (kn ? voll + (voll === 1 ? ' Runde' : ' Runden') + ' gespielt' : voll + ' von ' + stand.felder.length + ' Feldern')), el('span', { class: 'pu' }, t.gesamt));
     }), ...neue.map((x) => el('div', { class: 'tn' }, el('span', { class: 'nr' }, '…'), el('span', { class: 'na' }, x.name), el('span', { class: 'st' }, 'wird gespeichert'))));
+}
+
+// ---------- Mehrere Teilnehmer löschen ----------
+function auswaehlen(l) {
+  for (const id of auswahl) if (!stand.teilnehmer.some((t) => t.id === id)) auswahl.delete(id);
+  const alle = l.length > 0 && l.every((t) => auswahl.has(t.id)), n = auswahl.size;
+  listenBox.replaceChildren(
+    el('div', { class: 'mehrere' }, el('strong', {}, 'Zum Löschen antippen'), el('button', { type: 'button', onclick: () => { for (const t of l) if (alle) auswahl.delete(t.id); else auswahl.add(t.id); liste(); } }, alle ? 'Keinen auswählen' : 'Alle auswählen')),
+    ...l.map((t) => { const an = auswahl.has(t.id); return el('button', { type: 'button', class: 'tn' + (an ? ' weg' : ''), 'aria-pressed': an ? 'true' : 'false', onclick: () => { if (an) auswahl.delete(t.id); else auswahl.add(t.id); liste(); } },
+      el('span', { class: 'haken', 'aria-hidden': 'true' }, an ? '✓' : ''), el('span', { class: 'na' }, t.name), el('span', { class: 'pu' }, t.gesamt)); }),
+    el('div', { class: 'loeschleiste' }, el('button', { type: 'button', onclick: () => { auswahl = null; liste(); } }, 'Abbrechen'),
+      el('button', { type: 'button', class: 'rot haupt', disabled: !n, onclick: () => mehrereLoeschen() }, n ? n + ' löschen' : 'Löschen')));
+}
+function mehrereLoeschen() {
+  const l = stand.teilnehmer.filter((t) => auswahl.has(t.id)).sort((a, b) => a.nr - b.nr), n = l.length;
+  if (!n) return;
+  fragen(n === 1 ? 'Einen Teilnehmer löschen?' : n + ' Teilnehmer löschen?', l.map((t) => t.name).join(', ') + (n === 1 ? ' wird' : ' werden') + ' mit allen Ergebnissen gelöscht.', 'Löschen', async () => {
+    await api('POST', 'teilnehmer/loeschen', { id: stand.veranstaltung.id, ids: l.map((t) => t.id) });
+    auswahl = null; runde = null; aktiv = null; ergebnisse();
+  }, n === 1 ? 'Gelöscht' : n + ' Teilnehmer gelöscht');
 }
 
 // ---------- Speichern im Hintergrund ----------

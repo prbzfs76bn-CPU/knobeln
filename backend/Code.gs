@@ -246,9 +246,9 @@ function finde_(l, id, text) { const x = l.find((y) => y.id === Number(id)); if 
 const holeV_ = (id) => finde_(veranstaltungen_(), id, 'Diese Veranstaltung gibt es nicht.');
 const holeT_ = (l, id) => finde_(l, id, 'Dieser Teilnehmer ist nicht mehr in der laufenden Veranstaltung.');
 function aktivSetzen_(id) { veranstaltungen_().forEach((v) => { const a = v.id === id ? 1 : 0; if (v.aktiv !== a) setzen_('veranstaltung', v.zeile, 4, [a]); }); }
-// Löscht alle Teilnehmer einer Veranstaltung (von unten nach oben, zusammenhängende Zeilen auf einmal)
-function tnLeeren_(vid) {
-  const z = tn_(vid).map((t) => t.zeile).sort((a, b) => b - a), sh = blatt_('teilnehmer');
+// Löscht Teilnehmer-Zeilen von unten nach oben, zusammenhängende auf einmal
+function tnZeilenLoeschen_(l) {
+  const z = l.map((t) => t.zeile).sort((a, b) => b - a), sh = blatt_('teilnehmer');
   sh.insertRowsAfter(sh.getMaxRows(), 1);
   for (let i = 0; i < z.length;) { let n = 1; while (z[i + n] === z[i] - n) n++; sh.deleteRows(z[i] - n + 1, n); i += n; }
 }
@@ -311,6 +311,16 @@ const WEGE = [
     setzen_('teilnehmer', t.zeile, 4, [name, gesamt(w, v.art), JSON.stringify(w)]);
     return neuerStand_();
   }],
+  ['POST', /^teilnehmer\/loeschen$/, true, ({ b }) => {
+    const v = mussAktiv_(), ids = Array.isArray(b.ids) ? b.ids.map(Number) : [];
+    if (b.id !== v.id) throw fehler_(409, 'Inzwischen läuft eine andere Veranstaltung. Bitte neu laden.');
+    nichtBeendet_(v);
+    const l = tn_(v.id).filter((t) => ids.indexOf(t.id) >= 0);
+    if (!l.length) throw fehler_(400, 'Bitte zuerst Teilnehmer auswählen.');
+    sichern_(v, 'vor Löschen von ' + l.length + ' Teilnehmern');
+    tnZeilenLoeschen_(l);
+    return Object.assign(neuerStand_(), { geloescht: l.length });
+  }],
   ['DELETE', /^teilnehmer\/(\d+)$/, true, ({ m }) => {
     const v = mussAktiv_(), t = holeT_(tn_(v.id), m[1]), sh = blatt_('teilnehmer');
     sichern_(v, 'vor Löschen eines Teilnehmers');
@@ -338,7 +348,7 @@ const WEGE = [
     if (b.id !== v.id) throw fehler_(409, 'Inzwischen läuft eine andere Veranstaltung. Bitte neu laden.');
     if (b.was !== 'ergebnisse' && b.was !== 'alles') throw fehler_(400, 'Bitte auswählen, was zurückgesetzt wird.');
     sichern_(v, 'vor Zurücksetzen'); if (v.beendet || v.verborgen) beenden_(v, false);
-    if (b.was === 'alles') tnLeeren_(v.id); else tn_(v.id).forEach((t) => setzen_('teilnehmer', t.zeile, 5, [0, '{}']));
+    if (b.was === 'alles') tnZeilenLoeschen_(tn_(v.id)); else tn_(v.id).forEach((t) => setzen_('teilnehmer', t.zeile, 5, [0, '{}']));
     return neuerStand_();
   }],
   ['POST', /^verbergen$/, true, ({ b }) => {
