@@ -60,3 +60,4 @@ body.klein{overflow:auto;padding:16px 14px 40px;height:auto}
 .sieger{animation:blink 1.6s ease-in-out infinite}
 @keyframes blink{0%,100%{box-shadow:0 0 0 0 #fff}50%{box-shadow:0 0 0 1vmin #fff}}
 #vollbild{z-index:7}
+#logo{background:#fff;border-radius:1.2vh;padding:.8vh}
