@@ -135,23 +135,26 @@ const PUNKTE = { 1: 100, 2: 2, 3: 3, 4: 4, 5: 5, 6: 60 };
 const punkte = (w) => (typeof w === 'number' ? w : [...w].reduce((s, z) => s + PUNKTE[z], 0));
 const wurfText = (w) => (typeof w === 'number' ? '' : [...w].join('-'));
 const istKnobeln = () => stand.veranstaltung && stand.veranstaltung.art === 'knobeln';
-let listenBox;
+let listenBox, feldFuer = false; // feldFuer: zeigt die Ansicht gerade ein beendetes Spiel?
 function ergebnisse(nurListe) {
   const v = stand.veranstaltung;
-  if (nurListe && v && listenBox && listenBox.isConnected) {
+  if (nurListe && v && listenBox && listenBox.isConnected && feldFuer === !!v.beendet) {
     document.getElementById('vname').textContent = v.name; document.getElementById('vdatum').textContent = tag(v.datum); liste(); return;
   }
   if (nurListe) { zeichnen(); return; }
   if (!v) { inhalt.replaceChildren(el('div', { class: 'karte' }, el('h2', {}, 'Neue Veranstaltung starten'), neueForm())); return; }
   const kn = istKnobeln();
   if (!sortierung) sortierung = kn && stand.teilnehmer.length ? 'runde' : 'nr';
+  if (v.beendet && sortierung === 'runde') sortierung = 'platz';
   if (!kn && sortierung === 'runde') sortierung = 'nr';
   listenBox = el('div');
-  const um = (id, t) => el('button', { type: 'button', class: sortierung === id ? 'an' : '', onclick: () => { sortierung = id; ergebnisse(); } }, t);
-  const eintragenAn = sortierung === 'runde';
+  const um = (id, t) => el('button', { type: 'button', class: sortierung === id ? 'an' : '', onclick: () => { sortierung = id; if (id === 'runde') { runde = null; aktiv = null; puffer = ''; } ergebnisse(); } }, t);
+  const eintragenAn = sortierung === 'runde' && !v.beendet;
+  feldFuer = !!v.beendet;
   inhalt.replaceChildren(
-    el('div', { class: 'umschalter' }, kn && um('runde', 'Eintragen'), um('platz', 'Rangliste'), um('nr', kn ? 'Teilnehmer' : 'Eingabeliste')),
-    ...(sortierung === 'nr' ? [
+    el('div', { class: 'umschalter' }, kn && !v.beendet && um('runde', 'Eintragen'), um('platz', 'Rangliste'), um('nr', kn ? 'Teilnehmer' : 'Eingabeliste')),
+    v.beendet ? beendetKarte() : '',
+    ...(sortierung === 'nr' && !v.beendet ? [
       el('div', { class: 'karte' }, formular({ class: 'reihe' }, (k, f) => {
         const name = f.neu.value.trim();
         if (!name) return;
@@ -160,8 +163,41 @@ function ergebnisse(nurListe) {
       }, el('input', { name: 'neu', placeholder: 'Neuer Teilnehmer', 'aria-label': 'Name des neuen Teilnehmers', maxlength: 40, autocomplete: 'off', autocapitalize: 'words', enterkeyhint: 'done' }), el('button', { class: 'haupt' }, 'Hinzufügen'))),
       el('input', { type: 'search', placeholder: 'Name suchen', 'aria-label': 'Name suchen', value: suche, style: 'margin-bottom:14px', oninput: (e) => { suche = e.target.value; liste(); } })] : []),
     eintragenAn ? el('div', { class: 'eingabe' }, listenBox, tastenfeld()) : listenBox,
-    eintragenAn ? '' : el('div', { class: 'knoepfe', style: 'margin-top:20px' }, ...ausgabe(v)));
+    eintragenAn ? '' : el('div', { class: 'knoepfe', style: 'margin-top:20px' }, ...ausgabe(v), el('span', { id: 'endebox' })));
   liste();
+}
+
+// ---------- Spiel beenden (mit doppelter Abfrage) ----------
+const endeKnopf = () => (stand.teilnehmer.length && !stand.veranstaltung.beendet ? el('button', { type: 'button', class: 'rot', onclick: beendenFragen }, 'Spiel beenden') : '');
+const siegerListe = () => stand.teilnehmer.filter((t) => t.platz === 1);
+function beendenFragen() {
+  let hinweis = '';
+  if (istKnobeln()) {
+    for (let r = stand.runden.anzahl; r > 0 && !hinweis; r--) {
+      const fehlt = stand.teilnehmer.filter((t) => !t.werte['r' + r]);
+      if (fehlt.length === stand.teilnehmer.length) continue;
+      if (fehlt.length) hinweis = 'Achtung: In Runde ' + r + ' fehlt noch: ' + fehlt.map((t) => t.name).join(', ') + '.';
+      break;
+    }
+  }
+  oeffnen(true, el('h2', {}, 'Spiel beenden?'), el('p', {}, 'Danach kann niemand mehr etwas eintragen und der Sieger wird angezeigt.'), hinweis && el('p', { class: 'warn' }, hinweis),
+    el('div', { class: 'knoepfe' }, el('button', { type: 'button', class: 'rot haupt', onclick: beendenSicher }, 'Ja, beenden'), el('button', { type: 'button', onclick: schliessen }, 'Nein')));
+}
+function beendenSicher() {
+  // Knöpfe bewusst vertauscht, damit ein versehentlicher Doppeltipp nichts beendet
+  oeffnen(true, el('h2', {}, 'Wirklich ganz sicher?'), el('p', {}, '„' + stand.veranstaltung.name + '“ wird jetzt beendet und der Sieger ermittelt.'),
+    el('div', { class: 'knoepfe' }, el('button', { type: 'button', onclick: schliessen }, 'Nein, weiterspielen'),
+      el('button', { type: 'button', class: 'rot haupt', onclick: (e) => tun(e.currentTarget, async () => {
+        await api('POST', 'veranstaltung/beenden', { id: stand.veranstaltung.id, beendet: true });
+        schliessen(); sortierung = 'platz'; ergebnisse();
+      }) }, 'Ja, Sieger ermitteln')));
+}
+function beendetKarte() {
+  const s = siegerListe();
+  return el('div', { class: 'siegerkarte' }, el('p', {}, s.length > 1 ? 'Gesamtsieger (Gleichstand)' : 'Gesamtsieger'), el('h2', {}, s.map((t) => t.name).join(' & ')), el('p', {}, (s.length ? s[0].gesamt : 0) + ' Punkte'),
+    el('button', { type: 'button', onclick: () => fragen('Weiterspielen?', 'Das Spiel wird wieder geöffnet und es kann weiter eingetragen werden.', 'Weiterspielen', async () => {
+      await api('POST', 'veranstaltung/beenden', { id: stand.veranstaltung.id, beendet: false }); sortierung = null; ergebnisse();
+    }) }, 'Weiterspielen'));
 }
 const ausgabe = (v) => [
   el('a', { class: 'knopf', href: 'druck.html?id=' + v.id + '&art=rang', target: '_blank' }, 'Rangliste drucken'),
@@ -170,6 +206,7 @@ const ausgabe = (v) => [
 const medaille = (t) => (t.platz <= 3 && t.gesamt > 0 ? ' p' + t.platz : '');
 function liste() {
   if (sortierung === 'runde') { rundeZeigen(); return; }
+  const eb = document.getElementById('endebox'); if (eb) eb.replaceChildren(endeKnopf());
   const nachNr = sortierung === 'nr', s = nachNr ? suche.trim().toLocaleLowerCase('de') : '', kn = istKnobeln();
   let l = stand.teilnehmer.filter((t) => t.name.toLocaleLowerCase('de').includes(s));
   if (nachNr) l = [...l].sort((a, b) => a.nr - b.nr);
@@ -178,7 +215,7 @@ function liste() {
   listenBox.replaceChildren(el('div', { class: 'kopfzeile' }, el('span', {}, nachNr ? 'Nr.' : 'Platz'), el('span', {}, 'Name'), el('span', {}, 'Gesamt')),
     ...l.map((t) => {
       const voll = kn ? Object.keys(t.werte).length : stand.felder.filter((f) => t.werte[f.id] !== undefined).length;
-      return el('button', { type: 'button', class: 'tn' + (nachNr ? '' : medaille(t)), onclick: () => (kn ? spieler(t.id) : bearbeiten(t.id)) },
+      return el('button', { type: 'button', class: 'tn' + (nachNr ? '' : medaille(t)), onclick: () => (stand.veranstaltung.beendet ? meldung('Das Spiel ist beendet. Zum Ändern „Weiterspielen“ antippen.', true) : kn ? spieler(t.id) : bearbeiten(t.id)) },
         el('span', { class: 'nr' }, nachNr ? t.nr : t.platz + '.'), el('span', { class: 'na' }, t.name),
         el('span', { class: 'st' }, voll + ' von ' + (kn ? stand.runden.anzahl + ' Runden' : stand.felder.length + ' Feldern')), el('span', { class: 'pu' }, t.gesamt));
     }), ...neue.map((x) => el('div', { class: 'tn' }, el('span', { class: 'nr' }, '…'), el('span', { class: 'na' }, x.name), el('span', { class: 'st' }, 'wird gespeichert'))));
@@ -269,6 +306,7 @@ function rundeZeigen() {
       return el('button', { type: 'button', class: 'tn' + (an ? ' dran' : ''), 'aria-current': an ? 'true' : null, onclick: () => { aktiv = t.id; puffer = ''; trotzdem = ''; rundeZeigen(); } },
         el('span', { class: 'na' }, t.name), el('span', { class: 'wu' }, neu ? (modus === 'wuerfel' ? wurfText(puffer) : '') : w ? wurfText(w) : ''), el('span', { class: 'pu' }, zeig));
     }));
+  listenBox.append(el('div', { class: 'ende' }, endeKnopf()));
   speicherAnzeige();
   const dran = listenBox.querySelector('.dran');
   if (dran) dran.scrollIntoView({ block: 'nearest' });
@@ -345,7 +383,7 @@ function uebernehmen(wert) {
 }
 // Am Computer: Zifferntasten, Enter und Rücktaste
 document.addEventListener('keydown', (e) => {
-  if (!stand || ansicht !== 'ergebnisse' || sortierung !== 'runde' || fenster.open || !feldBox || !feldBox.isConnected || /^(INPUT|SELECT)$/.test(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (!stand || ansicht !== 'ergebnisse' || sortierung !== 'runde' || stand.veranstaltung.beendet || fenster.open || !feldBox || !feldBox.isConnected || /^(INPUT|SELECT)$/.test(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
   if (/^\d$/.test(e.key)) druck(Number(e.key)); else if (e.key === 'Backspace') zurueck(); else if (e.key === 'Enter') bestaetigen(); else return;
   e.preventDefault();
 });

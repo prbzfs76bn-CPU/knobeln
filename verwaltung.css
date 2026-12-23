@@ -128,3 +128,9 @@ dialog .ergebnis.warn{font-size:20px;color:var(--rot);line-height:38px}
  .eingabe .tn{min-height:50px}
  .feldbox .tasten button{min-height:52px}
 }
+.ende{text-align:center;margin:18px 0 10px}
+.siegerkarte{background:#f7d667;border-radius:16px;padding:22px;margin-bottom:16px;text-align:center}
+.siegerkarte h2{font-size:38px;line-height:1.15;margin:4px 0;overflow-wrap:anywhere}
+.siegerkarte p{font-size:21px;font-weight:700}
+.siegerkarte button{margin-top:14px}
+.umschalter button:first-child{border-left:2px solid var(--gruen)}

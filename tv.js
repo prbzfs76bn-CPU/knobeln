@@ -21,9 +21,9 @@
     document.body.className = document.body.className.replace(/\bklein\b/g, '').trim() + (klein ? ' klein' : '');
     $('titel').textContent = v ? v.name : 'Knobeln';
     var r = daten.runden, tag = v ? v.datum.split('-').reverse().join('.') : '';
-    $('r1').textContent = r ? (r.offen ? 'Runde ' + r.offen + ' von ' + r.anzahl : 'Endstand') : '';
-    $('r2').textContent = r && r.offen ? r.beginnt + ' beginnt' : tag;
-    var ende = !!(r && !r.offen);
+    $('r1').textContent = r ? (r.offen && !v.beendet ? 'Runde ' + r.offen + ' von ' + r.anzahl : 'Endstand') : v && v.beendet ? 'Endstand' : '';
+    $('r2').textContent = r && r.offen && !v.beendet ? r.beginnt + ' beginnt' : tag;
+    var ende = istEnde(daten);
     if (daten.logo !== logo) { logo = daten.logo; $('logo').hidden = true; knobel.logo(logo).then(function (b) { if (b) { $('logo').src = b; $('logo').hidden = false; } }, function () { logo = -1; }); }
     $('spalten').style.visibility = l.length ? '' : 'hidden';
     $('leer').hidden = l.length > 0;
@@ -64,11 +64,12 @@
 
   /* ---------- Sieger-Anzeige mit Feuerwerk ---------- */
   function gleicheRunde(a, b) { return a.veranstaltung && b.veranstaltung && a.veranstaltung.name === b.veranstaltung.name && a.veranstaltung.datum === b.veranstaltung.datum; }
+  function istEnde(d) { return !!(d.veranstaltung && d.liste.length && (d.veranstaltung.beendet || (d.runden && !d.runden.offen))); }
   function feiern(a, b) {
-    if (!gleicheRunde(a, b) || !b.runden) { siegWeg(); return; }
-    var s = b.runden.sieger, v = a.runden && a.runden.sieger, folge = [];
+    if (!gleicheRunde(a, b) || (istEnde(a) && !istEnde(b))) { siegWeg(); return; }
+    var s = b.runden && b.runden.sieger, v = a.runden && a.runden.sieger, folge = [];
     if (s && (!v || s.runde > v.runde)) folge.push(['Runde ' + s.runde + ' gewonnen', s.namen, s.punkte + ' Punkte', 9000]);
-    if (!b.runden.offen && a.runden && a.runden.offen) {
+    if ((istEnde(b) && !istEnde(a)) || (b.veranstaltung.beendet && !a.veranstaltung.beendet)) {
       var erste = b.liste.filter(function (t) { return t.platz === 1; });
       folge.push([erste.length > 1 ? 'Gesamtsieger (Gleichstand)' : 'Gesamtsieger', erste.map(function (t) { return t.name; }), erste[0].gesamt + ' Punkte', 25000]);
     }
