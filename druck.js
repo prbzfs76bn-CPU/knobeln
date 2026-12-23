@@ -5,8 +5,11 @@ function rundenTabellen(d, el) {
   for (let i = 0; i < l.length; i += 10) {
     const teil = l.slice(i, i + 10), tab = el('table'), th = el('thead'), tb = el('tbody'), tf = el('tr'); tab.className = 'runden';
     const reihe = (z, erstes, art, fn) => { z.append(el('th', erstes)); for (const t of teil) z.append(el(art, fn(t))); return z; };
-    th.append(reihe(el('tr'), 'Spielrunde', 'th', (t) => t.name));
-    for (let r = 1; r <= d.runden.anzahl; r++) tb.append(reihe(el('tr'), r, 'td', (t) => { const w = t.werte['r' + r]; return typeof w === 'number' ? w : w ? [...w].reduce((s, x) => s + P[x], 0) : ''; }));
+    th.append(reihe(el('tr'), '', 'th', (t) => t.name));
+    for (let r = 1; r <= d.runden.anzahl; r++) {
+      if ((r - 1) % l.length === 0) { const g = el('tr'), h = el('th', 'Gesamtrunde ' + ((r - 1) / l.length + 1)); h.colSpan = teil.length + 1; g.append(h); tb.append(g); }
+      tb.append(reihe(el('tr'), 'Runde ' + ((r - 1) % l.length + 1), 'td', (t) => { const w = t.werte['r' + r]; return typeof w === 'number' ? w : w ? [...w].reduce((s, x) => s + P[x], 0) : ''; }));
+    }
     tf.className = 'summe'; tb.append(reihe(tf, 'Gesamt', 'td', (t) => t.gesamt)); tab.append(th, tb); aus.push(tab);
   }
   return aus;

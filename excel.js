@@ -51,7 +51,7 @@ function xlsx(blaetter) {
 
 function excelLaden(d) {
   const P = { 1: 100, 2: 2, 3: 3, 4: 4, 5: 5, 6: 60 }, v = d.veranstaltung, kn = v.art === 'knobeln', l = d.teilnehmer;
-  const felder = kn ? Array.from({ length: d.runden.anzahl }, (_, i) => ({ id: 'r' + (i + 1), name: 'Runde ' + (i + 1) })) : d.felder, letzte = spalte(Math.max(2, felder.length + 1));
+  const felder = kn ? Array.from({ length: d.runden.anzahl }, (_, i) => ({ id: 'r' + (i + 1), name: 'G' + (Math.floor(i / l.length) + 1) + ' Runde ' + (i % l.length + 1) })) : d.felder, letzte = spalte(Math.max(2, felder.length + 1));
   const wert = (w) => (kn && typeof w === 'string' ? [...w].reduce((s, z) => s + P[z], 0) : w);
   const blob = xlsx([
     { name: 'Ranking', breiten: [10, 36, 12], zeilen: [['Platz', 'Name', 'Gesamt'], ...l.map((t) => [t.platz, t.name, t.gesamt])] },

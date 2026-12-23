@@ -61,7 +61,7 @@ function rangliste(teilnehmer, art) {
 
 /* ================= Tabelle ================= */
 const BLATT = {
-  veranstaltung: ['Veranstaltungen', ['ID', 'Name', 'Datum', 'Aktiv', 'Spiel', 'Gesamtrunden', 'Beendet']],
+  veranstaltung: ['Veranstaltungen', ['ID', 'Name', 'Datum', 'Aktiv', 'Spiel', 'Gesamtrunden', 'Beendet', 'Verborgen']],
   teilnehmer: ['Teilnehmer', ['ID', 'Veranstaltung', 'Nr', 'Name', 'Gesamt', 'Ergebnisse']],
   benutzer: ['Benutzer', ['ID', 'Name', 'Salz', 'Passwort']],
   sicherung: ['Sicherungen', ['ID', 'Zeit', 'Grund', 'Veranstaltung', 'Daten']],
@@ -107,7 +107,7 @@ function neueId_() { const n = Number(props_().getProperty('ZAEHLER')) + 1; prop
 const alsTag_ = (w) => (w instanceof Date ? Utilities.formatDate(w, 'Europe/Berlin', 'yyyy-MM-dd') : String(w));
 const teilen_ = (s) => s.match(new RegExp('[\\s\\S]{1,' + STUECK + '}', 'g')) || [''];
 
-const veranstaltungen_ = () => zeilen_('veranstaltung').map(({ zeile, z }) => ({ zeile, id: Number(z[0]), name: String(z[1]), datum: alsTag_(z[2]), aktiv: String(z[3]) === '1' ? 1 : 0, art: String(z[4]), durchgaenge: Number(z[5]), beendet: String(z[6]) === '1' }));
+const veranstaltungen_ = () => zeilen_('veranstaltung').map(({ zeile, z }) => ({ zeile, id: Number(z[0]), name: String(z[1]), datum: alsTag_(z[2]), aktiv: String(z[3]) === '1' ? 1 : 0, art: String(z[4]), durchgaenge: Number(z[5]), beendet: String(z[6]) === '1', verborgen: String(z[7]) === '1' }));
 const alleTn_ = () => zeilen_('teilnehmer').map(({ zeile, z }) => ({ zeile, vid: Number(z[1]), id: Number(z[0]), nr: Number(z[2]), name: String(z[3]), werte: JSON.parse(z[5] || '{}') }));
 const tn_ = (vid) => alleTn_().filter((t) => t.vid === vid).sort((a, b) => a.nr - b.nr);
 const aktive_ = () => veranstaltungen_().find((v) => v.aktiv) || null;
@@ -120,9 +120,11 @@ function ansicht_(v) {
 }
 const wuerfel_ = () => Number(props_().getProperty('WUERFEL') || 3);
 function oeffentlich_(a) {
-  const v = a.veranstaltung;
-  return { veranstaltung: v && { name: v.name, datum: v.datum, beendet: v.beendet }, logo: Number(props_().getProperty('LOGO') || 0),
-    runden: a.runden && a.runden.anzahl ? a.runden : null, liste: a.teilnehmer.map((t) => ({ platz: t.platz, nr: t.nr, name: t.name, gesamt: t.gesamt })) };
+  const v = a.veranstaltung, zu = !!(v && v.verborgen && !v.beendet);
+  return { veranstaltung: v && { name: v.name, datum: v.datum, beendet: v.beendet }, verborgen: zu,
+    // Verborgen: nur die Namen der besten fünf, alphabetisch und ohne Punkte – niemand kann den Stand ablesen
+    kandidaten: zu ? a.teilnehmer.slice(0, 5).map((t) => t.name).sort((x, y) => x.localeCompare(y)) : [], anzahl: a.teilnehmer.length, logo: Number(props_().getProperty('LOGO') || 0),
+    runden: a.runden && a.runden.anzahl ? { anzahl: a.runden.anzahl, offen: a.runden.offen } : null, liste: zu ? [] : a.teilnehmer.map((t) => ({ platz: t.platz, nr: t.nr, name: t.name, gesamt: t.gesamt })) };
 }
 // Die Fernseher fragen oft nach – deshalb kommt die Antwort aus dem schnellen Zwischenspeicher.
 function merken_(o) { const s = JSON.stringify(o); if (s.length < 30000) CacheService.getScriptCache().put('rang', s, 60); else CacheService.getScriptCache().remove('rang'); return o; }
@@ -179,7 +181,7 @@ function passwort_(w) {
 function spielart_(b) {
   const art = b.art === undefined ? 'knobeln' : b.art, d = b.durchgaenge === undefined ? 2 : b.durchgaenge;
   if (art !== 'knobeln' && art !== 'kniffel') throw fehler_(400, 'Bitte das Spiel auswählen.');
-  if (!Number.isInteger(d) || d < 1 || d > 10) throw fehler_(400, 'Gesamtrunden: Bitte 1 bis 10 eingeben.');
+  if (!Number.isInteger(d) || d < 1 || d > 99) throw fehler_(400, 'Gesamtrunden: Bitte 1 bis 99 eingeben.');
   return [art, d];
 }
 function werteNeu_(alt, neu, v, l) {
@@ -198,7 +200,7 @@ function nameFrei_(l, name, ausser) {
   if (l.some((t) => t.id !== ausser && t.name.toLowerCase() === name.toLowerCase())) throw fehler_(409, '„' + name + '“ gibt es schon. Bitte den Namen ergänzen, z. B. „' + name + ' jun.“');
 }
 function nichtBeendet_(v) { if (v.beendet) throw fehler_(409, 'Das Spiel ist schon beendet. Zum Ändern zuerst „Weiterspielen“ antippen.'); }
-function beenden_(v, ja) { setzen_('veranstaltung', 1, 7, ['Beendet']); setzen_('veranstaltung', v.zeile, 7, [ja ? 1 : 0]); }
+function beenden_(v, ja) { setzen_('veranstaltung', 1, 7, ['Beendet', 'Verborgen']); setzen_('veranstaltung', v.zeile, 7, [ja ? 1 : 0, 0]); }
 function mussAktiv_() { const v = aktive_(); if (!v) throw fehler_(409, 'Es läuft keine Veranstaltung. Bitte zuerst eine starten.'); return v; }
 function finde_(l, id, text) { const x = l.find((y) => y.id === Number(id)); if (!x) throw fehler_(404, text); return x; }
 const holeV_ = (id) => finde_(veranstaltungen_(), id, 'Diese Veranstaltung gibt es nicht.');
@@ -294,8 +296,15 @@ const WEGE = [
     const v = mussAktiv_();
     if (b.id !== v.id) throw fehler_(409, 'Inzwischen läuft eine andere Veranstaltung. Bitte neu laden.');
     if (b.was !== 'ergebnisse' && b.was !== 'alles') throw fehler_(400, 'Bitte auswählen, was zurückgesetzt wird.');
-    sichern_(v, 'vor Zurücksetzen'); if (v.beendet) beenden_(v, false);
+    sichern_(v, 'vor Zurücksetzen'); if (v.beendet || v.verborgen) beenden_(v, false);
     if (b.was === 'alles') tnLeeren_(v.id); else tn_(v.id).forEach((t) => setzen_('teilnehmer', t.zeile, 5, [0, '{}']));
+    return neuerStand_();
+  }],
+  ['POST', /^verbergen$/, true, ({ b }) => {
+    const v = mussAktiv_();
+    if (b.id !== v.id) throw fehler_(409, 'Inzwischen läuft eine andere Veranstaltung. Bitte neu laden.');
+    nichtBeendet_(v);
+    setzen_('veranstaltung', 1, 7, ['Beendet', 'Verborgen']); setzen_('veranstaltung', v.zeile, 8, [b.verborgen === true ? 1 : 0]);
     return neuerStand_();
   }],
   ['POST', /^veranstaltung\/beenden$/, true, ({ b }) => {

@@ -135,3 +135,9 @@ dialog .ergebnis.warn{font-size:20px;color:var(--rot);line-height:38px}
 .siegerkarte button{margin-top:14px}
 .umschalter button:first-child{border-left:2px solid var(--gruen)}
 .runde .gesamtrunde{font-weight:700}
+#steuerbox{display:flex;gap:12px;margin-bottom:14px}
+#steuerbox:empty{display:none}
+#steuerbox button{flex:1;min-width:0;padding:8px 6px}
+.runde h2{font-size:24px}
+.fertig button{margin-top:12px}
+@media(max-width:640px){.runde h2{font-size:19px}#steuerbox button{font-size:16px}}

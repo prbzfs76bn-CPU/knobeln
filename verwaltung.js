@@ -26,6 +26,8 @@ let frisch = 0, schreibNr = 0;
 const istFrisch = () => { const f = Date.now() - frisch < 3000; frisch = 0; return f; };
 async function api(methode, weg, daten) {
   if (methode !== 'GET') schreibNr++;
+  // Erst alle Eingaben sichern, dann z. B. beenden oder weiterspielen
+  if (methode !== 'GET' && weg.startsWith('veranstaltung')) for (let i = 0; i < 60 && anzahlWartend(); i++) await new Promise((ok) => setTimeout(ok, 200));
   if (methode !== 'GET' && weg.startsWith('veranstaltung') && anzahlWartend()) throw new Error('Es wird noch gespeichert. Bitte einen Moment warten.');
   try {
     const d = await knobel.rufen(methode, weg, daten);
@@ -153,7 +155,7 @@ function ergebnisse(nurListe) {
   feldFuer = !!v.beendet;
   inhalt.replaceChildren(
     el('div', { class: 'umschalter' }, kn && !v.beendet && um('runde', 'Eintragen'), um('platz', 'Rangliste'), um('nr', kn ? 'Teilnehmer' : 'Eingabeliste')),
-    v.beendet ? beendetKarte() : '',
+    v.beendet ? beendetKarte() : el('div', { id: 'steuerbox' }),
     ...(sortierung === 'nr' && !v.beendet ? [
       el('div', { class: 'karte' }, formular({ class: 'reihe' }, (k, f) => {
         const name = f.neu.value.trim();
@@ -163,12 +165,35 @@ function ergebnisse(nurListe) {
       }, el('input', { name: 'neu', placeholder: 'Neuer Teilnehmer', 'aria-label': 'Name des neuen Teilnehmers', maxlength: 40, autocomplete: 'off', autocapitalize: 'words', enterkeyhint: 'done' }), el('button', { class: 'haupt' }, 'Hinzufügen'))),
       el('input', { type: 'search', placeholder: 'Name suchen', 'aria-label': 'Name suchen', value: suche, style: 'margin-bottom:14px', oninput: (e) => { suche = e.target.value; liste(); } })] : []),
     eintragenAn ? el('div', { class: 'eingabe' }, listenBox, tastenfeld()) : listenBox,
-    eintragenAn ? '' : el('div', { class: 'knoepfe', style: 'margin-top:20px' }, ...ausgabe(v), el('span', { id: 'endebox' })));
+    eintragenAn ? '' : el('div', { class: 'knoepfe', style: 'margin-top:20px' }, ...ausgabe(v)));
   liste();
 }
 
 // ---------- Spiel beenden (mit doppelter Abfrage) ----------
-const endeKnopf = () => (stand.teilnehmer.length && !stand.veranstaltung.beendet ? el('button', { type: 'button', class: 'rot', onclick: beendenFragen }, 'Spiel beenden') : '');
+function steuerung() {
+  const v = stand.veranstaltung;
+  if (!stand.teilnehmer.length || v.beendet) return [];
+  return [el('button', { type: 'button', class: v.verborgen ? 'haupt' : '', 'aria-pressed': v.verborgen ? 'true' : 'false', onclick: (e) => tun(e.currentTarget, async () => {
+    await api('POST', 'verbergen', { id: v.id, verborgen: !v.verborgen }); ergebnisse(true);
+  }, v.verborgen ? 'Der Fernseher zeigt wieder die Rangliste' : 'Die Rangliste ist auf dem Fernseher verborgen') }, v.verborgen ? 'Rangliste Gesamt' : 'Rangliste verbergen'),
+  el('button', { type: 'button', class: 'rot', onclick: beendenFragen }, 'Spiel beenden')];
+}
+// ---------- Gesamtrunden ----------
+const proGesamt = () => stand.teilnehmer.length || 1;
+const gesamtNr = (r) => Math.ceil(r / proGesamt());
+const rundenName = (r) => 'Runde ' + ((r - 1) % proGesamt() + 1) + ' der Gesamtrunde ' + gesamtNr(r);
+async function weiterspielen() {
+  if (!stand.runden.offen) {
+    const v = stand.veranstaltung;
+    await api('PUT', 'veranstaltung', { name: v.name, datum: v.datum, durchgaenge: gesamtNr(stand.runden.anzahl) + 1 });
+  }
+  runde = null; aktiv = null; puffer = ''; schliessen(); ergebnisse();
+}
+function gesamtrundeFertig(nr) {
+  oeffnen(true, el('h2', {}, 'Gesamtrunde ' + nr + ' ist beendet'), el('p', {}, 'Jeder Spieler hat einmal eine Runde begonnen. Möchtet ihr weiterspielen?'),
+    el('div', { class: 'knoepfe' }, el('button', { type: 'button', class: 'haupt', onclick: (e) => tun(e.currentTarget, weiterspielen) }, 'Ja, weiterspielen'),
+      el('button', { type: 'button', class: 'rot', onclick: beendenFragen }, 'Spiel beenden')));
+}
 const siegerListe = () => stand.teilnehmer.filter((t) => t.platz === 1);
 function beendenFragen() {
   let hinweis = '';
@@ -176,7 +201,7 @@ function beendenFragen() {
     for (let r = stand.runden.anzahl; r > 0 && !hinweis; r--) {
       const fehlt = stand.teilnehmer.filter((t) => !t.werte['r' + r]);
       if (fehlt.length === stand.teilnehmer.length) continue;
-      if (fehlt.length) hinweis = 'Achtung: In Spielrunde ' + r + ' fehlt noch: ' + fehlt.map((t) => t.name).join(', ') + '.';
+      if (fehlt.length) hinweis = 'Achtung: In ' + rundenName(r) + ' fehlt noch: ' + fehlt.map((t) => t.name).join(', ') + '.';
       break;
     }
   }
@@ -205,8 +230,8 @@ const ausgabe = (v) => [
   el('button', { type: 'button', onclick: (e) => tun(e.currentTarget, async () => excelLaden(await api('GET', 'veranstaltungen/' + v.id))) }, 'Excel-Datei')];
 const medaille = (t) => (t.platz <= 3 && t.gesamt > 0 ? ' p' + t.platz : '');
 function liste() {
+  const sb = document.getElementById('steuerbox'); if (sb) sb.replaceChildren(...steuerung());
   if (sortierung === 'runde') { rundeZeigen(); return; }
-  const eb = document.getElementById('endebox'); if (eb) eb.replaceChildren(endeKnopf());
   const nachNr = sortierung === 'nr', s = nachNr ? suche.trim().toLocaleLowerCase('de') : '', kn = istKnobeln();
   let l = stand.teilnehmer.filter((t) => t.name.toLocaleLowerCase('de').includes(s));
   if (nachNr) l = [...l].sort((a, b) => a.nr - b.nr);
@@ -217,7 +242,7 @@ function liste() {
       const voll = kn ? Object.keys(t.werte).length : stand.felder.filter((f) => t.werte[f.id] !== undefined).length;
       return el('button', { type: 'button', class: 'tn' + (nachNr ? '' : medaille(t)), onclick: () => (stand.veranstaltung.beendet ? meldung('Das Spiel ist beendet. Zum Ändern „Weiterspielen“ antippen.', true) : kn ? spieler(t.id) : bearbeiten(t.id)) },
         el('span', { class: 'nr' }, nachNr ? t.nr : t.platz + '.'), el('span', { class: 'na' }, t.name),
-        el('span', { class: 'st' }, voll + ' von ' + (kn ? stand.runden.anzahl + ' Spielrunden' : stand.felder.length + ' Feldern')), el('span', { class: 'pu' }, t.gesamt));
+        el('span', { class: 'st' }, (kn ? voll + (voll === 1 ? ' Runde' : ' Runden') + ' gespielt' : voll + ' von ' + stand.felder.length + ' Feldern')), el('span', { class: 'pu' }, t.gesamt));
     }), ...neue.map((x) => el('div', { class: 'tn' }, el('span', { class: 'nr' }, '…'), el('span', { class: 'na' }, x.name), el('span', { class: 'st' }, 'wird gespeichert'))));
 }
 
@@ -292,13 +317,13 @@ function rundeZeigen() {
   if (!stand.teilnehmer.length) { listenBox.replaceChildren(el('p', { class: 'leer' }, 'Noch keine Teilnehmer.'), el('button', { type: 'button', class: 'haupt', style: 'width:100%', onclick: () => { sortierung = 'nr'; ergebnisse(); } }, 'Teilnehmer eintragen')); return; }
   const n = stand.runden.anzahl;
   if (!runde || runde > n) runde = stand.runden.offen || n;
-  const l = reihenfolge(runde), d = stand.veranstaltung.durchgaenge, k = 'r' + runde;
+  const l = reihenfolge(runde), k = 'r' + runde;
   if (!l.some((t) => t.id === aktiv)) { const x = l.find((t) => !t.werte[k]); aktiv = x ? x.id : null; puffer = ''; }
   const weiter = (x) => () => { runde += x; aktiv = null; puffer = ''; rundeZeigen(); };
   listenBox.replaceChildren(
-    !stand.runden.offen ? el('p', { class: 'fertig' }, 'Alle Runden sind gespielt. Zur Siegerehrung unten „Spiel beenden“ antippen.') : '',
+    !stand.runden.offen ? el('div', { class: 'fertig' }, el('p', {}, 'Gesamtrunde ' + gesamtNr(n) + ' ist beendet. Möchtet ihr weiterspielen?'), el('button', { type: 'button', class: 'haupt', onclick: (e) => tun(e.currentTarget, weiterspielen) }, 'Ja, weiterspielen')) : '',
     el('div', { class: 'runde' }, el('button', { type: 'button', 'aria-label': 'Vorige Runde', disabled: runde <= 1, onclick: weiter(-1) }, '‹'),
-      el('div', {}, el('h2', {}, 'Spielrunde ' + runde + ' von ' + n), el('p', { class: 'gesamtrunde' }, 'Gesamtrunde ' + Math.ceil(runde / l.length) + ' von ' + Math.max(d, Math.ceil(n / l.length))), el('p', {}, el('strong', {}, l[0].name), ' beginnt'), el('p', { id: 'speicher', role: 'status' })),
+      el('div', {}, el('h2', {}, rundenName(runde)), el('p', {}, el('strong', {}, l[0].name), ' beginnt, ' + l[l.length - 1].name + ' ist zuletzt dran'), el('p', { id: 'speicher', role: 'status' })),
       el('button', { type: 'button', 'aria-label': 'Nächste Runde', disabled: runde >= n, onclick: weiter(1) }, '›')),
     ...l.map((t) => {
       const w = t.werte[k], an = t.id === aktiv, neu = an && puffer;
@@ -306,7 +331,6 @@ function rundeZeigen() {
       return el('button', { type: 'button', class: 'tn' + (an ? ' dran' : ''), 'aria-current': an ? 'true' : null, onclick: () => { aktiv = t.id; puffer = ''; trotzdem = ''; rundeZeigen(); } },
         el('span', { class: 'na' }, t.name), el('span', { class: 'wu' }, neu ? (modus === 'wuerfel' ? wurfText(puffer) : '') : w ? wurfText(w) : ''), el('span', { class: 'pu' }, zeig));
     }));
-  listenBox.append(el('div', { class: 'ende' }, endeKnopf()));
   speicherAnzeige();
   const dran = listenBox.querySelector('.dran');
   if (dran) dran.scrollIntoView({ block: 'nearest' });
@@ -376,8 +400,12 @@ function uebernehmen(wert) {
   if (rest) aktiv = rest.id;
   else {
     const max = Math.max(...l.map((t) => punkte(t.werte[k])));
-    meldung(voll ? l[i].name + ' geändert' : 'Spielrunde ' + runde + ' ist fertig. Gewonnen: ' + l.filter((t) => punkte(t.werte[k]) === max).map((t) => t.name).join(' und ') + ' (' + max + ')', !voll);
+    meldung(voll ? l[i].name + ' geändert' : rundenName(runde) + ' ist fertig. Bester Wurf: ' + l.filter((t) => punkte(t.werte[k]) === max).map((t) => t.name).join(' und ') + ' (' + max + ')', !voll);
+    const war = runde;
     aktiv = null; if (stand.runden.offen) runde = stand.runden.offen;
+    rundeZeigen();
+    if (!voll && war % l.length === 0) gesamtrundeFertig(gesamtNr(war));
+    return;
   }
   rundeZeigen();
 }
@@ -395,7 +423,7 @@ function spieler(id) {
   oeffnen(true, el('h2', {}, 'Nr. ' + t.nr + ' · ' + t.gesamt + ' Punkte'),
     formular({}, (k, f) => tun(k, async () => { await api('PUT', 'teilnehmer/' + id, { name: f.pname.value }); schliessen(); await auffrischen(); }, 'Gespeichert'),
       eingabe('pname', 'Name', { value: t.name, maxlength: 40 }),
-      el('div', { class: 'runden' }, gespielt.length ? gespielt.map((r) => el('button', { type: 'button', onclick: hin(r) }, el('span', {}, 'Spielrunde ' + r), el('span', { class: 'grau' }, wurfText(t.werte['r' + r])), el('strong', {}, punkte(t.werte['r' + r])))) : el('p', { class: 'grau' }, 'Noch keine Ergebnisse.')),
+      el('div', { class: 'runden' }, gespielt.length ? gespielt.map((r) => el('button', { type: 'button', onclick: hin(r) }, el('span', {}, 'Gesamtrunde ' + gesamtNr(r) + ' · Runde ' + ((r - 1) % proGesamt() + 1)), el('span', { class: 'grau' }, wurfText(t.werte['r' + r])), el('strong', {}, punkte(t.werte['r' + r])))) : el('p', { class: 'grau' }, 'Noch keine Ergebnisse.')),
       el('div', { class: 'knoepfe' }, el('button', { class: 'haupt' }, 'Name speichern'), el('button', { type: 'button', onclick: schliessen }, 'Schließen'),
         el('button', { type: 'button', class: 'rot', onclick: () => fragen('Teilnehmer löschen?', '„' + t.name + '“ wird mit allen Ergebnissen gelöscht.', 'Löschen', async () => { await api('DELETE', 'teilnehmer/' + id); await auffrischen(); }, 'Gelöscht') }, 'Löschen'))));
 }
@@ -453,17 +481,15 @@ function bearbeiten(id) {
 fenster.addEventListener('close', () => { fenster.oncancel = null; });
 
 // ---------- Veranstaltungen ----------
-const gesamtrunden = (w) => eingabe('gr', 'Gesamtrunden (jeder beginnt so oft)', { type: 'number', inputmode: 'numeric', min: 1, max: 10, value: w });
 function neueForm() {
   let art = 'knobeln';
-  const gr = gesamtrunden(2);
-  const wahl = (id, t) => el('button', { type: 'button', class: id === art ? 'an' : '', onclick: (e) => { art = id; gr.hidden = art !== 'knobeln'; for (const b of e.currentTarget.parentNode.children) b.className = b === e.currentTarget ? 'an' : ''; } }, t);
+  const wahl = (id, t) => el('button', { type: 'button', class: id === art ? 'an' : '', onclick: (e) => { art = id; for (const b of e.currentTarget.parentNode.children) b.className = b === e.currentTarget ? 'an' : ''; } }, t);
   return formular({}, (k, f) => tun(k, async () => {
-    await api('POST', 'veranstaltungen', { name: f.vname.value, datum: f.vdatum.value, art, durchgaenge: art === 'knobeln' ? Number(f.gr.value) : 2 });
+    await api('POST', 'veranstaltungen', { name: f.vname.value, datum: f.vdatum.value, art, durchgaenge: 1 });
     schliessen(); ansicht = 'ergebnisse'; suche = ''; runde = null; sortierung = null; await laden();
   }, 'Veranstaltung gestartet'),
   eingabe('vname', 'Name', { value: 'Knobelabend ' + new Date().getFullYear(), maxlength: 60 }), eingabe('vdatum', 'Datum', { type: 'date', value: heute() }),
-  el('div', { class: 'umschalter' }, wahl('knobeln', 'Knobeln'), wahl('kniffel', 'Kniffel (Excel-Liste)')), gr,
+  el('div', { class: 'umschalter' }, wahl('knobeln', 'Knobeln'), wahl('kniffel', 'Kniffel (Excel-Liste)')),
   el('div', { class: 'knoepfe' }, el('button', { class: 'haupt' }, 'Starten'), fenster.open && el('button', { type: 'button', onclick: schliessen }, 'Abbrechen')));
 }
 async function veranstaltungen() {
@@ -485,8 +511,8 @@ async function veranstaltungen() {
 }
 function umbenennen(v) {
   oeffnen(true, el('h2', {}, 'Veranstaltung ändern'), formular({}, (k, f) => tun(k, async () => {
-    await api('PUT', 'veranstaltung', { name: f.vname.value, datum: f.vdatum.value, durchgaenge: f.gr ? Number(f.gr.value) : undefined }); schliessen(); await laden();
-  }, 'Gespeichert'), eingabe('vname', 'Name', { value: v.name, maxlength: 60 }), eingabe('vdatum', 'Datum', { type: 'date', value: v.datum }), v.art === 'knobeln' && gesamtrunden(v.durchgaenge),
+    await api('PUT', 'veranstaltung', { name: f.vname.value, datum: f.vdatum.value }); schliessen(); await laden();
+  }, 'Gespeichert'), eingabe('vname', 'Name', { value: v.name, maxlength: 60 }), eingabe('vdatum', 'Datum', { type: 'date', value: v.datum }),
   el('div', { class: 'knoepfe' }, el('button', { class: 'haupt' }, 'Speichern'), el('button', { type: 'button', onclick: schliessen }, 'Abbrechen'))));
 }
 function zuruecksetzen(v) {

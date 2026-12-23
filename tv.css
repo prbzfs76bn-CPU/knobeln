@@ -61,3 +61,22 @@ body.klein{overflow:auto;padding:16px 14px 40px;height:auto}
 @keyframes blink{0%,100%{box-shadow:0 0 0 0 #fff}50%{box-shadow:0 0 0 1vmin #fff}}
 #vollbild{z-index:7}
 #logo{background:#fff;border-radius:1.2vh;padding:.8vh}
+
+/* Rangliste verborgen */
+#raten{height:73vh;display:flex;flex-direction:column}
+#raten[hidden]{display:none}
+#rennen{position:relative;flex:1;min-height:0}
+#rennen .zeile{position:absolute;left:0;right:0;top:0;border-radius:1vh;background:#17452f;transition:transform 1.1s cubic-bezier(.5,0,.2,1),background-color 1.1s}
+#rennen .p1{background:#f2c230;color:#231a00;z-index:3}
+#rennen .p2{background:#cfd5da;color:#15191c;z-index:2}
+#rennen .p3{background:#d08b4c;color:#1f0f00;z-index:1}
+#balken{height:.9vh;background:#17452f;border-radius:1vh;overflow:hidden;margin-top:1vh}
+#balken i{display:block;height:100%;background:#f2c230;width:0}
+#balken.auf i{animation:fuellen 5s linear}
+@keyframes fuellen{from{width:0}to{width:100%}}
+#spruch{height:15vh;display:flex;align-items:center;justify-content:center;text-align:center;font-size:6.4vh;line-height:1.1;font-weight:800;color:#f2c230}
+#spruch.auf{animation:herein .7s ease-out}
+@keyframes herein{from{opacity:0;transform:scale(.8)}to{opacity:1;transform:none}}
+.klein #raten{height:480px}
+.klein #spruch{height:110px;font-size:25px}
+.klein #rennen .zeile{border-radius:9px}
