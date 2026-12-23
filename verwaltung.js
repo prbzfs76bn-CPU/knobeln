@@ -1,6 +1,6 @@
 'use strict';
 const app = document.getElementById('app'), fenster = document.getElementById('fenster'), meldungBox = document.getElementById('meldung');
-let stand = null, ansicht = 'ergebnisse', sortierung = 'nr', suche = '', live = null, runde = null;
+let stand = null, ansicht = 'ergebnisse', sortierung = null, suche = '', live = null, runde = null;
 
 // ---------- Hilfen ----------
 function el(art, attr, ...kinder) {
@@ -26,10 +26,11 @@ let frisch = 0, schreibNr = 0;
 const istFrisch = () => { const f = Date.now() - frisch < 3000; frisch = 0; return f; };
 async function api(methode, weg, daten) {
   if (methode !== 'GET') schreibNr++;
+  if (methode !== 'GET' && weg.startsWith('veranstaltung') && anzahlWartend()) throw new Error('Es wird noch gespeichert. Bitte einen Moment warten.');
   try {
     const d = await knobel.rufen(methode, weg, daten);
     if (d.token) knobel.token(d.token);
-    if (d.stand) { stand = d.stand; frisch = Date.now(); schreibNr++; } // spart eine zweite Abfrage
+    if (d.stand) { stand = d.stand; ueberlagern(); frisch = Date.now(); schreibNr++; } // spart eine zweite Abfrage
     return d;
   } catch (e) {
     if (e.status === 401 && weg !== 'anmelden') { knobel.token(''); schliessen(); start(); }
@@ -88,7 +89,7 @@ async function start() {
     neu && s.codeNoetig && eingabe('code', 'Einrichtungs-Code (6 Ziffern)', { inputmode: 'numeric' }),
     el('button', { class: 'haupt', style: 'width:100%' }, neu ? 'Einrichten' : 'Anmelden')))));
 }
-async function laden() { if (!istFrisch()) stand = await api('GET', 'stand'); zeichnen(); }
+async function laden() { if (!istFrisch()) stand = await api('GET', 'stand'); ueberlagern(); zeichnen(); senden(); }
 // Schaut alle paar Sekunden, ob ein anderes Gerät etwas eingetragen hat.
 let letzter = '';
 function verbinden() {
@@ -102,18 +103,18 @@ function verbinden() {
   live = { close: () => clearInterval(t) };
 }
 // Wer hier wartet, bekommt garantiert den Stand NACH seinem eigenen Speichern.
-let kette = Promise.resolve(), wartend = null;
+let kette = Promise.resolve(), geplant = null;
 function auffrischen() {
   if (istFrisch()) { if (ansicht === 'ergebnisse') ergebnisse(true); return Promise.resolve(); }
-  if (!wartend) {
-    wartend = kette.then(async () => {
-      wartend = null;
+  if (!geplant) {
+    geplant = kette.then(async () => {
+      geplant = null;
       const nr = schreibNr;
-      try { const neu = await api('GET', 'stand'); if (nr !== schreibNr) return; stand = neu; if (ansicht === 'ergebnisse') ergebnisse(true); } catch { /* nächste Meldung holt es nach */ }
+      try { const neu = await api('GET', 'stand'); if (nr !== schreibNr) return; stand = neu; ueberlagern(); if (ansicht === 'ergebnisse') ergebnisse(true); } catch { /* nächste Meldung holt es nach */ }
     });
-    kette = wartend;
+    kette = geplant;
   }
-  return wartend;
+  return geplant;
 }
 
 // ---------- Rahmen ----------
@@ -130,6 +131,10 @@ function zeichnen() {
 }
 
 // ---------- Ergebnisse ----------
+const PUNKTE = { 1: 100, 2: 2, 3: 3, 4: 4, 5: 5, 6: 60 };
+const punkte = (w) => (typeof w === 'number' ? w : [...w].reduce((s, z) => s + PUNKTE[z], 0));
+const wurfText = (w) => (typeof w === 'number' ? '' : [...w].join('-'));
+const istKnobeln = () => stand.veranstaltung && stand.veranstaltung.art === 'knobeln';
 let listenBox;
 function ergebnisse(nurListe) {
   const v = stand.veranstaltung;
@@ -138,17 +143,24 @@ function ergebnisse(nurListe) {
   }
   if (nurListe) { zeichnen(); return; }
   if (!v) { inhalt.replaceChildren(el('div', { class: 'karte' }, el('h2', {}, 'Neue Veranstaltung starten'), neueForm())); return; }
+  const kn = istKnobeln();
+  if (!sortierung) sortierung = kn && stand.teilnehmer.length ? 'runde' : 'nr';
+  if (!kn && sortierung === 'runde') sortierung = 'nr';
   listenBox = el('div');
-  const um = (id, t) => el('button', { type: 'button', class: sortierung === id ? 'an' : '', onclick: (e) => { sortierung = id; for (const b of e.currentTarget.parentNode.children) b.className = b === e.currentTarget ? 'an' : ''; liste(); } }, t);
+  const um = (id, t) => el('button', { type: 'button', class: sortierung === id ? 'an' : '', onclick: () => { sortierung = id; ergebnisse(); } }, t);
+  const eintragenAn = sortierung === 'runde';
   inhalt.replaceChildren(
-    el('div', { class: 'karte' }, formular({ class: 'reihe' }, (k, f) => tun(k, async () => {
-      await api('POST', 'teilnehmer', { name: f.neu.value });
-      f.neu.value = ''; f.neu.focus(); await auffrischen();
-    }, 'Teilnehmer hinzugefügt'), el('input', { name: 'neu', placeholder: 'Neuer Teilnehmer', 'aria-label': 'Name des neuen Teilnehmers', maxlength: 40, autocomplete: 'off', autocapitalize: 'words', enterkeyhint: 'done' }), el('button', { class: 'haupt' }, 'Hinzufügen'))),
-    el('div', { class: 'umschalter' }, um('nr', v.art === 'knobeln' ? 'Runden eintragen' : 'Eingabeliste'), um('platz', 'Rangliste')),
-    el('input', { type: 'search', placeholder: 'Name suchen', 'aria-label': 'Name suchen', value: suche, style: 'margin-bottom:14px', oninput: (e) => { suche = e.target.value; liste(); } }),
-    listenBox,
-    el('div', { class: 'knoepfe', style: 'margin-top:20px' }, ...ausgabe(v)));
+    el('div', { class: 'umschalter' }, kn && um('runde', 'Eintragen'), um('platz', 'Rangliste'), um('nr', kn ? 'Teilnehmer' : 'Eingabeliste')),
+    ...(sortierung === 'nr' ? [
+      el('div', { class: 'karte' }, formular({ class: 'reihe' }, (k, f) => {
+        const name = f.neu.value.trim();
+        if (!name) return;
+        if ([...stand.teilnehmer.map((t) => t.name), ...wartend.namen.filter((x) => x.v === v.id).map((x) => x.name)].some((n) => n.toLowerCase() === name.toLowerCase())) { meldung('„' + name + '“ gibt es schon.', true); return; }
+        wartend.namen.push({ v: v.id, name }); f.neu.value = ''; f.neu.focus(); liste(); senden();
+      }, el('input', { name: 'neu', placeholder: 'Neuer Teilnehmer', 'aria-label': 'Name des neuen Teilnehmers', maxlength: 40, autocomplete: 'off', autocapitalize: 'words', enterkeyhint: 'done' }), el('button', { class: 'haupt' }, 'Hinzufügen'))),
+      el('input', { type: 'search', placeholder: 'Name suchen', 'aria-label': 'Name suchen', value: suche, style: 'margin-bottom:14px', oninput: (e) => { suche = e.target.value; liste(); } })] : []),
+    eintragenAn ? el('div', { class: 'eingabe' }, listenBox, tastenfeld()) : listenBox,
+    eintragenAn ? '' : el('div', { class: 'knoepfe', style: 'margin-top:20px' }, ...ausgabe(v)));
   liste();
 }
 const ausgabe = (v) => [
@@ -157,108 +169,195 @@ const ausgabe = (v) => [
   el('button', { type: 'button', onclick: (e) => tun(e.currentTarget, async () => excelLaden(await api('GET', 'veranstaltungen/' + v.id))) }, 'Excel-Datei')];
 const medaille = (t) => (t.platz <= 3 && t.gesamt > 0 ? ' p' + t.platz : '');
 function liste() {
-  const kn = stand.veranstaltung.art === 'knobeln';
-  if (kn && sortierung === 'nr' && stand.teilnehmer.length && !suche.trim()) { rundeZeigen(); return; }
-  const s = suche.trim().toLocaleLowerCase('de'), nachNr = sortierung === 'nr';
+  if (sortierung === 'runde') { rundeZeigen(); return; }
+  const nachNr = sortierung === 'nr', s = nachNr ? suche.trim().toLocaleLowerCase('de') : '', kn = istKnobeln();
   let l = stand.teilnehmer.filter((t) => t.name.toLocaleLowerCase('de').includes(s));
   if (nachNr) l = [...l].sort((a, b) => a.nr - b.nr);
-  if (!l.length) { listenBox.replaceChildren(el('p', { class: 'leer' }, stand.teilnehmer.length ? 'Kein Name gefunden.' : 'Noch keine Teilnehmer. Oben den ersten Namen eintragen.')); return; }
+  const neue = nachNr ? wartend.namen.filter((x) => x.v === stand.veranstaltung.id) : [];
+  if (!l.length && !neue.length) { listenBox.replaceChildren(el('p', { class: 'leer' }, stand.teilnehmer.length ? 'Kein Name gefunden.' : nachNr ? 'Noch keine Teilnehmer. Oben die Namen in Sitzreihenfolge eintragen.' : 'Noch keine Teilnehmer.')); return; }
   listenBox.replaceChildren(el('div', { class: 'kopfzeile' }, el('span', {}, nachNr ? 'Nr.' : 'Platz'), el('span', {}, 'Name'), el('span', {}, 'Gesamt')),
     ...l.map((t) => {
-      if (kn) return el('button', { type: 'button', class: 'tn' + (nachNr ? '' : medaille(t)), onclick: () => spieler(t.id) },
+      const voll = kn ? Object.keys(t.werte).length : stand.felder.filter((f) => t.werte[f.id] !== undefined).length;
+      return el('button', { type: 'button', class: 'tn' + (nachNr ? '' : medaille(t)), onclick: () => (kn ? spieler(t.id) : bearbeiten(t.id)) },
         el('span', { class: 'nr' }, nachNr ? t.nr : t.platz + '.'), el('span', { class: 'na' }, t.name),
-        el('span', { class: 'st' }, Object.keys(t.werte).length + ' von ' + stand.runden.anzahl + ' Runden'), el('span', { class: 'pu' }, t.gesamt));
-      const voll = stand.felder.filter((f) => t.werte[f.id] !== undefined).length;
-      return el('button', { type: 'button', class: 'tn' + (nachNr ? '' : medaille(t)), onclick: () => bearbeiten(t.id) },
-        el('span', { class: 'nr' }, nachNr ? t.nr : t.platz + '.'), el('span', { class: 'na' }, t.name),
-        el('span', { class: 'st' }, (nachNr ? 'Platz ' + t.platz + ' · ' : '') + voll + ' von ' + stand.felder.length + ' Feldern'), el('span', { class: 'pu' }, t.gesamt));
-    }));
+        el('span', { class: 'st' }, voll + ' von ' + (kn ? stand.runden.anzahl + ' Runden' : stand.felder.length + ' Feldern')), el('span', { class: 'pu' }, t.gesamt));
+    }), ...neue.map((x) => el('div', { class: 'tn' }, el('span', { class: 'nr' }, '…'), el('span', { class: 'na' }, x.name), el('span', { class: 'st' }, 'wird gespeichert'))));
 }
 
-// ---------- Knobeln: Runden mit drei Würfeln ----------
-const PUNKTE = { 1: 100, 2: 2, 3: 3, 4: 4, 5: 5, 6: 60 };
-const punkte = (w) => (typeof w === 'number' ? w : [...w].reduce((s, z) => s + PUNKTE[z], 0));
-const wurfText = (w) => (typeof w === 'number' ? '' : [...w].join('-'));
-// Alle Gesamtzahlen, die mit drei Würfeln überhaupt vorkommen können
-const MOEGLICH = new Set();
-for (const a of Object.values(PUNKTE)) for (const b of Object.values(PUNKTE)) for (const c of Object.values(PUNKTE)) MOEGLICH.add(a + b + c);
+// ---------- Speichern im Hintergrund ----------
+// Eingaben gelten sofort und werden nacheinander an Google geschickt. Sie überstehen Neuladen und Funklöcher.
+const LAGER = 'knobel-wartend';
+let wartend = { erg: {}, namen: [] }, sendetGerade = false, sendeFehler = false, wiederholung = false;
+try { const g = JSON.parse(localStorage.getItem(LAGER)); if (g && g.erg && g.namen) { wartend = g; wiederholung = true; } } catch { /* leer anfangen */ }
+const merken = () => { try { localStorage.setItem(LAGER, JSON.stringify(wartend)); } catch { /* geht auch ohne */ } };
+const anzahlWartend = () => wartend.namen.length + Object.values(wartend.erg).reduce((s, w) => s + Object.keys(w).length, 0);
+async function senden() {
+  merken(); speicherAnzeige();
+  if (sendetGerade || !anzahlWartend()) return;
+  sendetGerade = true;
+  const v = wartend.namen.length ? wartend.namen[0].v : Number(Object.keys(wartend.erg)[0].split('|')[0]);
+  const namen = wartend.namen.filter((x) => x.v === v), erg = {};
+  for (const [k, w] of Object.entries(wartend.erg)) if (Number(k.split('|')[0]) === v) erg[k] = { ...w };
+  const fertig = () => {
+    wartend.namen = wartend.namen.filter((x) => !namen.includes(x));
+    for (const [k, w] of Object.entries(erg)) {
+      for (const [r, x] of Object.entries(w)) if (wartend.erg[k][r] === x) delete wartend.erg[k][r];
+      if (!Object.keys(wartend.erg[k]).length) delete wartend.erg[k];
+    }
+  };
+  try {
+    const d = await knobel.rufen('POST', 'eintragen', { v, nochmal: wiederholung, namen: namen.map((x) => x.name), ergebnisse: Object.entries(erg).map(([k, werte]) => ({ id: Number(k.split('|')[1]), werte })) });
+    fertig(); schreibNr++; sendeFehler = false; wiederholung = false;
+    stand = d.stand; ueberlagern();
+    if (d.fehler.length) meldung(d.fehler.join(' '), true);
+    if (ansicht === 'ergebnisse') ergebnisse(true);
+  } catch (e) {
+    wiederholung = true;
+    if (e.status === 401) { sendetGerade = false; knobel.token(''); start(); return; }
+    if (e.status >= 400 && e.status < 500 && e.status !== 429) { fertig(); meldung(e.message, true); auffrischen(); } else sendeFehler = true;
+  }
+  sendetGerade = false; merken(); speicherAnzeige();
+  if (anzahlWartend()) setTimeout(senden, sendeFehler ? 3000 : 0);
+}
+function speicherAnzeige() {
+  const e = document.getElementById('speicher');
+  if (!e) return;
+  const n = anzahlWartend();
+  e.className = sendeFehler && n ? 'warn' : 'grau';
+  e.textContent = !n ? '✓ Alles gespeichert' : sendeFehler ? 'Keine Verbindung – ' + n + (n === 1 ? ' Eintrag wird' : ' Einträge werden') + ' nachgeholt' : 'Speichert …';
+}
+window.addEventListener('beforeunload', (e) => { if (anzahlWartend()) e.preventDefault(); });
+// Legt noch nicht gesendete Eingaben über den Stand vom Server und rechnet Summen und Plätze nach denselben Regeln neu.
+function ueberlagern() {
+  if (!istKnobeln()) return;
+  const v = stand.veranstaltung, l = stand.teilnehmer;
+  for (const t of l) {
+    for (const [r, x] of Object.entries(wartend.erg[v.id + '|' + t.id] || {})) if (x === null) delete t.werte[r]; else t.werte[r] = x;
+    t.gesamt = Object.values(t.werte).reduce((s, w) => s + punkte(w), 0);
+  }
+  l.sort((a, b) => b.gesamt - a.gesamt || b.nr - a.nr);
+  for (const t of l) t.platz = 1 + l.filter((x) => x.gesamt > t.gesamt).length;
+  const hoechste = Math.max(0, ...l.flatMap((t) => Object.keys(t.werte).map((k) => Number(k.slice(1)))));
+  const anzahl = l.length ? Math.max(l.length * v.durchgaenge, hoechste) : 0;
+  let r = 1; while (r <= anzahl && l.every((t) => t.werte['r' + r])) r++;
+  stand.runden = { ...stand.runden, anzahl, offen: r <= anzahl ? r : null };
+}
+
+// ---------- Knobeln: ganze Runde auf einem Bildschirm ----------
+let aktiv = null, puffer = '', trotzdem = '', modus = 'zahl', feldBox;
+try { if (localStorage.getItem('knobel-modus') === 'wuerfel') modus = 'wuerfel'; } catch { /* egal */ }
 // Reihenfolge am Tisch: Runde 1 beginnt Nr. 1, Runde 2 der nächste Spieler usw.
 function reihenfolge(r) {
   const l = [...stand.teilnehmer].sort((a, b) => a.nr - b.nr), s = (r - 1) % l.length;
   return [...l.slice(s), ...l.slice(0, s)];
 }
 function rundeZeigen() {
+  if (!stand.teilnehmer.length) { listenBox.replaceChildren(el('p', { class: 'leer' }, 'Noch keine Teilnehmer.'), el('button', { type: 'button', class: 'haupt', style: 'width:100%', onclick: () => { sortierung = 'nr'; ergebnisse(); } }, 'Teilnehmer eintragen')); return; }
   const n = stand.runden.anzahl;
   if (!runde || runde > n) runde = stand.runden.offen || n;
   const l = reihenfolge(runde), d = stand.veranstaltung.durchgaenge, k = 'r' + runde;
-  const weiter = (x) => () => { runde += x; rundeZeigen(); };
+  if (!l.some((t) => t.id === aktiv)) { const x = l.find((t) => !t.werte[k]); aktiv = x ? x.id : null; puffer = ''; }
+  const weiter = (x) => () => { runde += x; aktiv = null; puffer = ''; rundeZeigen(); };
   listenBox.replaceChildren(
     !stand.runden.offen ? el('p', { class: 'fertig' }, 'Alle Runden sind gespielt.') : '',
     el('div', { class: 'runde' }, el('button', { type: 'button', 'aria-label': 'Vorige Runde', disabled: runde <= 1, onclick: weiter(-1) }, '‹'),
-      el('div', {}, el('h2', {}, 'Runde ' + runde + ' von ' + n), el('p', {}, el('strong', {}, l[0].name), ' beginnt' + (d > 1 ? ' · Gesamtrunde ' + Math.ceil(runde / l.length) : ''))),
+      el('div', {}, el('h2', {}, 'Runde ' + runde + ' von ' + n), el('p', {}, el('strong', {}, l[0].name), ' beginnt' + (d > 1 ? ' · Gesamtrunde ' + Math.ceil(runde / l.length) : '')), el('p', { id: 'speicher', role: 'status' })),
       el('button', { type: 'button', 'aria-label': 'Nächste Runde', disabled: runde >= n, onclick: weiter(1) }, '›')),
-    ...l.map((t) => { const w = t.werte[k]; return el('button', { type: 'button', class: 'tn', onclick: () => wuerfeln(t.id, runde) },
-      el('span', { class: 'na' }, t.name), el('span', { class: 'wu' }, w ? wurfText(w) : ''), el('span', { class: 'pu' + (w ? '' : ' offen') }, w ? punkte(w) : 'eintragen')); }));
+    ...l.map((t) => {
+      const w = t.werte[k], an = t.id === aktiv, neu = an && puffer;
+      const zeig = neu ? (modus === 'zahl' ? puffer : punkte(puffer)) : w ? punkte(w) : an ? '…' : '–';
+      return el('button', { type: 'button', class: 'tn' + (an ? ' dran' : ''), 'aria-current': an ? 'true' : null, onclick: () => { aktiv = t.id; puffer = ''; trotzdem = ''; rundeZeigen(); } },
+        el('span', { class: 'na' }, t.name), el('span', { class: 'wu' }, neu ? (modus === 'wuerfel' ? wurfText(puffer) : '') : w ? wurfText(w) : ''), el('span', { class: 'pu' }, zeig));
+    }));
+  speicherAnzeige();
+  const dran = listenBox.querySelector('.dran');
+  if (dran) dran.scrollIntoView({ block: 'nearest' });
 }
 const AUGEN = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 function wuerfel(z) {
-  const e = el('span', { class: 'wuerfel' + (z ? '' : ' leerer'), 'aria-hidden': 'true' });
-  for (let i = 0; i < 9; i++) e.append(el('i', { class: z && AUGEN[z].includes(i) ? 'auge' : '' }));
+  const e = el('span', { class: 'wuerfel', 'aria-hidden': 'true' });
+  for (let i = 0; i < 9; i++) e.append(el('i', { class: AUGEN[z].includes(i) ? 'auge' : '' }));
   return e;
 }
-function wuerfeln(id, r, perZahl) {
-  const t = stand.teilnehmer.find((x) => x.id === id);
-  if (!t) return;
-  const k = 'r' + r, vorher = t.werte[k] || '';
-  let w = typeof vorher === 'string' ? vorher : '';
-  const reihe = el('div', { class: 'wurf' }), ergebnis = el('p', { class: 'ergebnis', role: 'status' });
-  const zahl = el('input', { value: typeof vorher === 'number' ? vorher : '', inputmode: 'numeric', maxlength: 3, autocomplete: 'off', placeholder: 'oder Gesamtzahl', 'aria-label': 'Gesamtzahl des Wurfs', enterkeyhint: 'done',
-    oninput: () => { w = ''; zeigen(); }, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); speichern.click(); } } });
-  const sichern = async (wert) => { await api('PUT', 'teilnehmer/' + id, { werte: { [k]: wert } }); await auffrischen(); };
-  const speichern = el('button', { type: 'button', class: 'haupt', onclick: (e) => tun(e.currentTarget, async () => {
-    const z = zahl.value.trim();
-    if (z && !(/^\d{1,3}$/.test(z) && Number(z) >= 1 && Number(z) <= 300)) throw new Error('Bitte eine Gesamtzahl von 1 bis 300 eintragen.');
-    if (!z && w.length < 3) throw new Error('Bitte drei Würfel antippen oder die Gesamtzahl eintragen.');
-    await sichern(z ? Number(z) : w);
-    const l = reihenfolge(r), i = l.findIndex((x) => x.id === id);
-    const naechster = vorher ? null : [...l.slice(i + 1), ...l.slice(0, i + 1)].find((x) => !x.werte[k]);
-    if (naechster) { wuerfeln(naechster.id, r, !!z); meldung('Gespeichert'); return; }
-    schliessen();
-    const fertig = !vorher && r < stand.runden.anzahl;
-    if (fertig) runde = r + 1;
-    if (sortierung === 'nr') liste();
-    const s = stand.runden.sieger;
-    if (vorher) meldung('Gespeichert');
-    else meldung('Runde ' + r + ' ist fertig.' + (s && s.runde === r ? ' Gewonnen: ' + s.namen.join(' und ') + ' (' + s.punkte + ')' : ''), true);
-  }) }, 'Speichern');
-  const zeigen = () => {
-    reihe.replaceChildren(...[0, 1, 2].map((i) => wuerfel(w[i])));
-    const z = zahl.value.trim();
-    ergebnis.className = 'ergebnis';
-    if (z) {
-      const gut = MOEGLICH.has(Number(z));
-      ergebnis.textContent = gut ? z + ' Punkte' : z + ' ist mit drei Würfeln nicht möglich';
-      if (!gut) ergebnis.className = 'ergebnis warn';
-    } else ergebnis.textContent = w.length === 3 ? wurfText(w) + ' = ' + punkte(w) + ' Punkte' : w.length ? wurfText(w) : 'Drei Würfel antippen';
+function tastenfeld() {
+  feldBox = el('div', { class: 'feldbox' });
+  const bauen = () => {
+    const wahl = (id, t) => el('button', { type: 'button', class: modus === id ? 'an' : '', onclick: () => { modus = id; puffer = ''; trotzdem = ''; try { localStorage.setItem('knobel-modus', id); } catch { /* egal */ } bauen(); rundeZeigen(); } }, t);
+    const taste = (inhalt2, fn, attr) => el('button', { type: 'button', onclick: fn, ...attr }, inhalt2);
+    feldBox.replaceChildren(el('div', { class: 'umschalter' }, wahl('zahl', 'Zahl'), wahl('wuerfel', 'Würfel')),
+      modus === 'zahl'
+        ? el('div', { class: 'tasten' }, [1, 2, 3, 4, 5, 6, 7, 8, 9].map((z) => taste(z, () => druck(z))), taste('⌫', zurueck, { 'aria-label': 'Löschen' }), taste('0', () => druck(0)), taste('Weiter', bestaetigen, { class: 'haupt' }))
+        : el('div', { class: 'tasten' }, [1, 2, 3, 4, 5, 6].map((z) => taste([wuerfel(z), el('small', {}, PUNKTE[z])], () => druck(z), { 'aria-label': z + ' zählt ' + PUNKTE[z] })), taste('⌫', zurueck, { 'aria-label': 'Löschen' }), taste('Weiter', bestaetigen, { class: 'haupt breit' })));
   };
-  const dazu = (z) => { zahl.value = ''; if (w.length === 3) w = ''; w += z; zeigen(); if (w.length === 3) speichern.focus({ preventScroll: true }); };
-  const weg = () => { if (zahl.value) zahl.value = ''; else w = w.slice(0, -1); zeigen(); };
-  oeffnen(true, el('p', { class: 'grau', style: 'margin:0' }, 'Runde ' + r), el('h2', { style: 'font-size:30px;overflow-wrap:anywhere' }, t.name), reihe, ergebnis,
-    el('div', { class: 'tasten' }, [1, 2, 3, 4, 5, 6].map((z) => el('button', { type: 'button', 'aria-label': z + ' zählt ' + PUNKTE[z], onclick: () => dazu(z) }, wuerfel(z), el('small', {}, PUNKTE[z])))),
-    el('div', { class: 'nebeneinander' }, zahl, el('button', { type: 'button', onclick: weg }, 'Korrigieren')),
-    el('div', { class: 'nebeneinander' }, el('button', { type: 'button', onclick: schliessen }, 'Schließen'), vorher && el('button', { type: 'button', class: 'rot', onclick: (e) => tun(e.currentTarget, async () => { await sichern(null); schliessen(); }, 'Gelöscht') }, 'Löschen'), speichern));
-  fenster.onkeydown = (e) => { if (e.target === zahl) return; if (/^[1-6]$/.test(e.key)) dazu(Number(e.key)); else if (e.key === 'Backspace') { e.preventDefault(); weg(); } };
-  zeigen();
-  if (perZahl) zahl.focus(); // wer Gesamtzahlen tippt, bleibt beim nächsten Spieler im Feld
+  bauen(); return feldBox;
 }
+// Welche Gesamtzahlen sind mit so vielen Würfeln überhaupt möglich?
+function moeglich(z, n) {
+  let s = new Set([0]);
+  for (let i = 0; i < n; i++) { const t = new Set(); for (const a of s) for (const p of Object.values(PUNKTE)) t.add(a + p); s = t; }
+  return s.has(z);
+}
+function druck(z) {
+  if (!aktiv) return;
+  trotzdem = '';
+  if (modus === 'zahl') {
+    if (puffer.length < 4 && !(puffer === '' && z === 0)) puffer += z;
+  } else {
+    if (z < 1 || z > 6) return;
+    puffer += z;
+    if (puffer.length >= stand.wuerfel) { uebernehmen(puffer); return; } // alle Würfel da: speichern und weiter
+  }
+  rundeZeigen();
+}
+function zurueck() {
+  trotzdem = '';
+  const t = stand.teilnehmer.find((x) => x.id === aktiv);
+  if (puffer) puffer = puffer.slice(0, -1);
+  else if (t && t.werte['r' + runde]) { eintragen(t.id, null); return; }
+  rundeZeigen();
+}
+function bestaetigen() {
+  if (!aktiv) return;
+  if (!puffer) { const l = reihenfolge(runde); aktiv = l[(l.findIndex((t) => t.id === aktiv) + 1) % l.length].id; rundeZeigen(); return; }
+  if (modus === 'wuerfel') { meldung('Es fehlen noch Würfel: ' + puffer.length + ' von ' + stand.wuerfel + '.', true); return; }
+  const z = Number(puffer), name = stand.teilnehmer.find((t) => t.id === aktiv).name;
+  if (z > 1000) { meldung('Höchstens 1000 Punkte.', true); return; }
+  if (!moeglich(z, stand.wuerfel) && trotzdem !== puffer) { trotzdem = puffer; meldung(name + ': ' + z + ' geht mit ' + stand.wuerfel + ' Würfeln nicht. Stimmt es doch? Dann noch einmal „Weiter“.', true); return; }
+  uebernehmen(z);
+}
+function eintragen(id, wert) {
+  const k = stand.veranstaltung.id + '|' + id;
+  wartend.erg[k] = { ...wartend.erg[k], ['r' + runde]: wert };
+  ueberlagern(); rundeZeigen(); senden();
+}
+function uebernehmen(wert) {
+  const k = 'r' + runde, id = aktiv, voll = stand.teilnehmer.every((t) => t.werte[k]), l = reihenfolge(runde), i = l.findIndex((t) => t.id === id);
+  puffer = ''; trotzdem = '';
+  eintragen(id, wert);
+  const rest = [...l.slice(i + 1), ...l.slice(0, i)].find((t) => !t.werte[k]);
+  if (rest) aktiv = rest.id;
+  else {
+    const max = Math.max(...l.map((t) => punkte(t.werte[k])));
+    meldung(voll ? l[i].name + ' geändert' : 'Runde ' + runde + ' ist fertig. Gewonnen: ' + l.filter((t) => punkte(t.werte[k]) === max).map((t) => t.name).join(' und ') + ' (' + max + ')', !voll);
+    aktiv = null; if (stand.runden.offen) runde = stand.runden.offen;
+  }
+  rundeZeigen();
+}
+// Am Computer: Zifferntasten, Enter und Rücktaste
+document.addEventListener('keydown', (e) => {
+  if (!stand || ansicht !== 'ergebnisse' || sortierung !== 'runde' || fenster.open || !feldBox || !feldBox.isConnected || /^(INPUT|SELECT)$/.test(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (/^\d$/.test(e.key)) druck(Number(e.key)); else if (e.key === 'Backspace') zurueck(); else if (e.key === 'Enter') bestaetigen(); else return;
+  e.preventDefault();
+});
 function spieler(id) {
   const t = stand.teilnehmer.find((x) => x.id === id);
   if (!t) return;
   const gespielt = Object.keys(t.werte).map((k) => Number(k.slice(1))).sort((a, b) => a - b);
+  const hin = (r) => () => { schliessen(); sortierung = 'runde'; runde = r; aktiv = id; puffer = ''; ergebnisse(); };
   oeffnen(true, el('h2', {}, 'Nr. ' + t.nr + ' · ' + t.gesamt + ' Punkte'),
     formular({}, (k, f) => tun(k, async () => { await api('PUT', 'teilnehmer/' + id, { name: f.pname.value }); schliessen(); await auffrischen(); }, 'Gespeichert'),
       eingabe('pname', 'Name', { value: t.name, maxlength: 40 }),
-      el('div', { class: 'runden' }, gespielt.length ? gespielt.map((r) => el('button', { type: 'button', onclick: () => wuerfeln(id, r) }, el('span', {}, 'Runde ' + r), el('span', { class: 'grau' }, wurfText(t.werte['r' + r])), el('strong', {}, punkte(t.werte['r' + r])))) : el('p', { class: 'grau' }, 'Noch keine Ergebnisse.')),
+      el('div', { class: 'runden' }, gespielt.length ? gespielt.map((r) => el('button', { type: 'button', onclick: hin(r) }, el('span', {}, 'Runde ' + r), el('span', { class: 'grau' }, wurfText(t.werte['r' + r])), el('strong', {}, punkte(t.werte['r' + r])))) : el('p', { class: 'grau' }, 'Noch keine Ergebnisse.')),
       el('div', { class: 'knoepfe' }, el('button', { class: 'haupt' }, 'Name speichern'), el('button', { type: 'button', onclick: schliessen }, 'Schließen'),
         el('button', { type: 'button', class: 'rot', onclick: () => fragen('Teilnehmer löschen?', '„' + t.name + '“ wird mit allen Ergebnissen gelöscht.', 'Löschen', async () => { await api('DELETE', 'teilnehmer/' + id); await auffrischen(); }, 'Gelöscht') }, 'Löschen'))));
 }
@@ -323,10 +422,10 @@ function neueForm() {
   const wahl = (id, t) => el('button', { type: 'button', class: id === art ? 'an' : '', onclick: (e) => { art = id; gr.hidden = art !== 'knobeln'; for (const b of e.currentTarget.parentNode.children) b.className = b === e.currentTarget ? 'an' : ''; } }, t);
   return formular({}, (k, f) => tun(k, async () => {
     await api('POST', 'veranstaltungen', { name: f.vname.value, datum: f.vdatum.value, art, durchgaenge: art === 'knobeln' ? Number(f.gr.value) : 2 });
-    schliessen(); ansicht = 'ergebnisse'; suche = ''; runde = null; await laden();
+    schliessen(); ansicht = 'ergebnisse'; suche = ''; runde = null; sortierung = null; await laden();
   }, 'Veranstaltung gestartet'),
   eingabe('vname', 'Name', { value: 'Knobelabend ' + new Date().getFullYear(), maxlength: 60 }), eingabe('vdatum', 'Datum', { type: 'date', value: heute() }),
-  el('div', { class: 'umschalter' }, wahl('knobeln', 'Knobeln (3 Würfel)'), wahl('kniffel', 'Kniffel (Excel-Liste)')), gr,
+  el('div', { class: 'umschalter' }, wahl('knobeln', 'Knobeln'), wahl('kniffel', 'Kniffel (Excel-Liste)')), gr,
   el('div', { class: 'knoepfe' }, el('button', { class: 'haupt' }, 'Starten'), fenster.open && el('button', { type: 'button', onclick: schliessen }, 'Abbrechen')));
 }
 async function veranstaltungen() {
@@ -353,7 +452,7 @@ function umbenennen(v) {
   el('div', { class: 'knoepfe' }, el('button', { class: 'haupt' }, 'Speichern'), el('button', { type: 'button', onclick: schliessen }, 'Abbrechen'))));
 }
 function zuruecksetzen(v) {
-  const los = (was) => (e) => tun(e.currentTarget, async () => { await api('POST', 'veranstaltung/zuruecksetzen', { id: v.id, was }); schliessen(); ansicht = 'ergebnisse'; runde = null; await laden(); }, 'Zurückgesetzt');
+  const los = (was) => (e) => tun(e.currentTarget, async () => { await api('POST', 'veranstaltung/zuruecksetzen', { id: v.id, was }); schliessen(); ansicht = 'ergebnisse'; runde = null; sortierung = null; await laden(); }, 'Zurückgesetzt');
   oeffnen(true, el('h2', {}, '„' + v.name + '“ zurücksetzen?'), el('p', {}, 'Das Archiv bleibt unverändert. Vorher wird automatisch eine Sicherung angelegt.'),
     el('div', { class: 'knoepfe', style: 'flex-direction:column' },
       el('button', { class: 'rot haupt', onclick: los('ergebnisse') }, 'Nur Ergebnisse löschen, Namen behalten'),
@@ -366,7 +465,7 @@ async function archivZeigen(id) {
     el('div', {}, d.teilnehmer.length ? d.teilnehmer.map((t) => el('div', { class: 'tn' + medaille(t) }, el('span', { class: 'nr' }, t.platz + '.'), el('span', { class: 'na' }, t.name), el('span', { class: 'pu' }, t.gesamt))) : el('p', { class: 'leer' }, 'Keine Teilnehmer.')),
     el('div', { class: 'knoepfe', style: 'margin:16px 0' }, ...ausgabe(v),
       el('button', { onclick: () => fragen('Wieder öffnen?', '„' + v.name + '“ wird wieder zur laufenden Veranstaltung und erscheint auf dem Fernseher.' + (stand.veranstaltung ? ' „' + stand.veranstaltung.name + '“ wandert solange ins Archiv.' : ''), 'Wieder öffnen',
-        async () => { await api('POST', 'veranstaltungen/' + id + '/oeffnen'); ansicht = 'ergebnisse'; runde = null; await laden(); }, 'Wieder geöffnet') }, 'Wieder öffnen')),
+        async () => { await api('POST', 'veranstaltungen/' + id + '/oeffnen'); ansicht = 'ergebnisse'; runde = null; sortierung = null; await laden(); }, 'Wieder geöffnet') }, 'Wieder öffnen')),
     el('div', { class: 'fussleiste' }, el('button', { class: 'haupt', onclick: schliessen }, 'Schließen')));
 }
 
@@ -381,6 +480,9 @@ async function einstellungen() {
   const datei = el('input', { type: 'file', accept: 'image/png,image/jpeg', hidden: true, onchange: (e) => { const x = e.target.files[0]; if (x) tun(null, async () => { await api('PUT', 'logo', { bild: await verkleinern(x) }); einstellungen(); }, 'Logo gespeichert'); } });
   inhalt.replaceChildren(
     el('div', { class: 'karte' }, el('h2', {}, 'Adresse für den Fernseher'), adr.map((a) => el('p', { class: 'adresse' }, a)), el('p', { class: 'grau' }, 'Im Browser des Fernsehers eingeben, dann „Vollbild“ drücken.')),
+    el('div', { class: 'karte' }, el('h2', {}, 'Anzahl der Würfel'), el('p', { class: 'grau', style: 'margin-bottom:12px' }, 'Gilt ab der nächsten Eingabe. Schon eingetragene Ergebnisse bleiben, wie sie sind.'),
+      formular({ class: 'reihe' }, (k, f) => tun(k, () => api('PUT', 'wuerfel', { anzahl: Number(f.anz.value) }), 'Gespeichert'),
+        el('input', { name: 'anz', type: 'number', inputmode: 'numeric', min: 1, max: 10, value: stand.wuerfel, 'aria-label': 'Anzahl der Würfel' }), el('button', { class: 'haupt' }, 'Speichern'))),
     el('div', { class: 'karte' }, el('h2', {}, 'Vereinslogo'), el('div', {}, logoBild), datei, el('button', { onclick: () => datei.click() }, d.logo ? 'Logo ändern' : 'Logo auswählen')),
     el('div', { class: 'karte' }, el('h2', {}, 'Sicherungen'), el('p', { class: 'grau' }, 'Vor jedem Löschen und Zurücksetzen sichert die App automatisch.'),
       d.sicherungen.map((x) => el('div', { class: 'eintrag' }, el('div', {}, el('strong', {}, x.name), el('div', { class: 'grau' }, x.zeit + ' · ' + x.grund)),

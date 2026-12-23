@@ -95,3 +95,36 @@ dialog:focus{outline:none}
 .nebeneinander input::placeholder{font-weight:500;font-size:18px}
 dialog .ergebnis.warn{font-size:20px;color:var(--rot);line-height:38px}
 .tasten{margin-bottom:0}
+
+/* Schnelleingabe: Liste und Tastenfeld */
+.umschalter button:not(:first-child){border-left:0}
+.umschalter button:not(:first-child):not(:last-child){border-radius:0}
+#speicher{font-size:15px;font-weight:600}
+.eingabe .tn{min-height:58px;padding:6px 18px;margin-bottom:6px;scroll-margin:90px 0 400px}
+.eingabe .tn.dran{border:3px solid var(--gruen);background:#e4eee7}
+.eingabe .tn.dran .pu{color:var(--gruen);font-size:30px}
+.feldbox{position:sticky;bottom:0;background:#f3f6f4;padding:12px 0 max(12px,env(safe-area-inset-bottom));z-index:2}
+.feldbox .umschalter{margin:0 0 10px}
+.feldbox .umschalter button{min-height:44px;padding:6px}
+.feldbox .tasten{gap:8px}
+.feldbox .tasten button{min-height:62px;padding:6px;font-size:28px;font-weight:800;background:#fff;user-select:none;-webkit-user-select:none}
+.feldbox .tasten button:active{background:#c4d8cb}
+.feldbox .tasten button.haupt{background:var(--gruen);color:#fff;font-size:22px}
+.feldbox .tasten .breit{grid-column:span 2}
+.feldbox .wuerfel{width:46px;height:46px;padding:6px;border-radius:10px}
+.feldbox .wuerfel i{width:9px;height:9px}
+.feldbox .tasten small{margin-top:2px;font-size:15px}
+@media(min-width:900px){
+ .eingabe{display:grid;grid-template-columns:1fr 380px;gap:22px;align-items:start}
+ .feldbox{top:14px;bottom:auto;padding-top:0}
+ .eingabe .tn{scroll-margin:20px 0}
+ .feldbox .tasten button{min-height:84px}
+}
+#meldung{bottom:auto;top:max(12px,env(safe-area-inset-top));font-size:18px;padding:12px 22px;width:max-content;pointer-events:none}
+@media(max-width:640px){
+ .umschalter button{padding:8px 4px;min-width:0;font-size:16px}
+ .runde{padding:8px;gap:6px}.runde h2{font-size:20px}.runde p{font-size:16px}.runde button{width:46px;min-height:52px;font-size:30px}
+ nav button{padding:8px 2px;min-width:0;font-size:15px}
+ .eingabe .tn{min-height:50px}
+ .feldbox .tasten button{min-height:52px}
+}

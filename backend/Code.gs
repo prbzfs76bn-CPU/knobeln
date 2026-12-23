@@ -7,7 +7,7 @@
  *           2. Bereitstellen → Neue Bereitstellung → Web-App
  *              Ausführen als: Ich  |  Zugriff: Jeder
  */
-// KNOBELN: drei Würfel. 1 zählt 100, 6 zählt 60, 2 bis 5 zählen ihre Augen.
+// KNOBELN: Anzahl der Würfel einstellbar (üblich: 3). 1 zählt 100, 6 zählt 60, 2 bis 5 zählen ihre Augen.
 //   Jede Runde beginnt der nächste Spieler. Eine Gesamtrunde ist vorbei, wenn jeder einmal begonnen hat.
 //   Gesamt = Summe aller Runden.
 // KNIFFEL: wie die Vorlage "Knobelliste8.xlsx".
@@ -115,9 +115,10 @@ const benutzer_ = () => zeilen_('benutzer').map(({ zeile, z }) => ({ zeile, id: 
 
 function ansicht_(v) {
   const l = v ? tn_(v.id) : [];
-  return { felder: FELDER, veranstaltung: v, runden: v && v.art === 'knobeln' ? runden(l, v.durchgaenge) : null,
+  return { felder: FELDER, wuerfel: wuerfel_(), veranstaltung: v, runden: v && v.art === 'knobeln' ? runden(l, v.durchgaenge) : null,
     teilnehmer: v ? rangliste(l, v.art).map((t) => ({ id: t.id, nr: t.nr, name: t.name, werte: t.werte, gesamt: t.gesamt, platz: t.platz })) : [] };
 }
+const wuerfel_ = () => Number(props_().getProperty('WUERFEL') || 3);
 function oeffentlich_(a) {
   const v = a.veranstaltung;
   return { veranstaltung: v && { name: v.name, datum: v.datum }, logo: Number(props_().getProperty('LOGO') || 0),
@@ -188,8 +189,8 @@ function werteNeu_(alt, neu, v, l) {
     const f = kn ? null : FELDER.find((y) => y.id === k);
     if (kn ? !/^r[1-9]\d{0,4}$/.test(k) || Number(k.slice(1)) > anzahl : !f) throw fehler_(400, kn ? 'Diese Runde gibt es nicht.' : 'Unbekanntes Feld.');
     if (x === null) delete w[k];
-    else if (kn ? (typeof x === 'string' && /^[1-6]{3}$/.test(x)) || (Number.isInteger(x) && x >= 1 && x <= 300) : x === 'X' || (Number.isInteger(x) && x >= 0 && x <= 999)) w[k] = x;
-    else throw fehler_(400, kn ? 'Bitte drei Würfel oder eine Gesamtzahl von 1 bis 300 eingeben.' : f.name + ': Bitte eine ganze Zahl von 0 bis 999 oder X.');
+    else if (kn ? (typeof x === 'string' && /^[1-6]{1,10}$/.test(x)) || (Number.isInteger(x) && x >= 1 && x <= 1000) : x === 'X' || (Number.isInteger(x) && x >= 0 && x <= 999)) w[k] = x;
+    else throw fehler_(400, kn ? 'Bitte Würfel (1 bis 6) oder eine Gesamtzahl von 1 bis 1000 eingeben.' : f.name + ': Bitte eine ganze Zahl von 0 bis 999 oder X.');
   });
   return w;
 }
@@ -231,6 +232,30 @@ const WEGE = [
     const id = neueId_(), nr = l.reduce((m, t) => Math.max(m, t.nr), 0) + 1;
     anhaengen_('teilnehmer', [id, v.id, nr, name, 0, '{}']);
     return Object.assign(neuerStand_(), { id, nr });
+  }],
+  // Sammel-Eingabe: mehrere neue Namen und Ergebnisse auf einmal (die Verwaltung sendet im Hintergrund)
+  ['POST', /^eintragen$/, true, ({ b }) => {
+    const v = holeV_(b.v), fehler = [], l = tn_(v.id);
+    (Array.isArray(b.namen) ? b.namen : []).forEach((n) => {
+      try {
+        const name = text_(n, 'Name', 40);
+        if (b.nochmal && l.some((t) => t.name.toLowerCase() === name.toLowerCase())) return; // kam beim ersten Versuch schon an
+        nameFrei_(l, name);
+        const t = { id: neueId_(), nr: l.reduce((m, x) => Math.max(m, x.nr), 0) + 1, name, werte: {} };
+        anhaengen_('teilnehmer', [t.id, v.id, t.nr, name, 0, '{}']); l.push(t);
+      } catch (e) { if (!e.status) throw e; fehler.push(e.message); }
+    });
+    (Array.isArray(b.ergebnisse) ? b.ergebnisse : []).forEach((x) => {
+      try {
+        const t = holeT_(l, x.id); t.werte = werteNeu_(t.werte, x.werte, v, l);
+        setzen_('teilnehmer', t.zeile, 5, [gesamt(t.werte, v.art), JSON.stringify(t.werte)]);
+      } catch (e) { if (!e.status) throw e; fehler.push(e.message); }
+    });
+    return Object.assign(neuerStand_(), { fehler });
+  }],
+  ['PUT', /^wuerfel$/, true, ({ b }) => {
+    if (!Number.isInteger(b.anzahl) || b.anzahl < 1 || b.anzahl > 10) throw fehler_(400, 'Bitte 1 bis 10 Würfel eintragen.');
+    props_().setProperty('WUERFEL', String(b.anzahl)); return neuerStand_();
   }],
   ['PUT', /^teilnehmer\/(\d+)$/, true, ({ b, m }) => {
     const v = mussAktiv_(), l = tn_(v.id), t = holeT_(l, m[1]), name = b.name === undefined ? t.name : text_(b.name, 'Name', 40);
