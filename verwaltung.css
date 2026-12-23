@@ -149,3 +149,5 @@ dialog .ergebnis.warn{font-size:20px;color:var(--rot);line-height:38px}
 #autobox form{justify-content:center;margin-bottom:10px}
 .zeit{display:flex;align-items:center;gap:10px;margin:0}
 .zeit input{width:90px;min-height:50px;margin:0;text-align:center;font-weight:700}
+#steuerbox{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(min-width:900px){#steuerbox{grid-template-columns:repeat(4,1fr)}}

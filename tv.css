@@ -80,3 +80,10 @@ body.klein{overflow:auto;padding:16px 14px 40px;height:auto}
 .klein #raten{height:480px}
 .klein #spruch{height:110px;font-size:25px}
 .klein #rennen .zeile{border-radius:9px}
+
+/* Springende Würfel: vor den Zeilen, aber hinter Spruch und Siegerfeld */
+#wuerfel{position:fixed;top:0;left:0;width:100%;height:100%;z-index:3;pointer-events:none}
+#wuerfel[hidden]{display:none}
+#rennen{z-index:0}
+#spruch{position:relative;z-index:4;text-shadow:0 0 1vh #0c2f1f,0 0 1vh #0c2f1f,0 0 .4vh #0c2f1f,0 0 .4vh #0c2f1f,0 0 2vh #0c2f1f}
+footer{position:relative;z-index:4}

@@ -146,16 +146,17 @@ function lage_(v, l, ru) {
     knapp: n > 1 && l[0].gesamt - l[1].gesamt <= 60 };
 }
 const wuerfel_ = () => Number(props_().getProperty('WUERFEL') || 3);
+const springen_ = () => props_().getProperty('SPRINGEN') === '1'; // Würfel hüpfen auf dem Fernseher
 function ansicht_(v) {
   const l = v ? tn_(v.id) : [], ru = v && v.art === 'knobeln' ? runden(l, v.durchgaenge) : null, rang = v ? rangliste(l, v.art) : [];
   const lage = v ? lage_(v, rang, ru) : null;
-  return { felder: FELDER, wuerfel: wuerfel_(), veranstaltung: v && Object.assign({}, v, { verborgen: istVerborgen_(lage, Date.now()) }), runden: ru, lage,
+  return { felder: FELDER, wuerfel: wuerfel_(), springen: springen_(), veranstaltung: v && Object.assign({}, v, { verborgen: istVerborgen_(lage, Date.now()) }), runden: ru, lage,
     teilnehmer: rang.map((t) => ({ id: t.id, nr: t.nr, name: t.name, werte: t.werte, gesamt: t.gesamt, platz: t.platz })) };
 }
 // Beide Fassungen (sichtbar und verborgen) kommen in den Zwischenspeicher, welche gilt, entscheidet die Uhrzeit der Abfrage.
 function paket_(a) {
   const v = a.veranstaltung;
-  return { lage: a.lage, fest: { veranstaltung: v && { name: v.name, datum: v.datum, beendet: v.beendet }, anzahl: a.teilnehmer.length, logo: Number(props_().getProperty('LOGO') || 0),
+  return { lage: a.lage, fest: { veranstaltung: v && { name: v.name, datum: v.datum, beendet: v.beendet }, anzahl: a.teilnehmer.length, springen: a.springen, logo: Number(props_().getProperty('LOGO') || 0),
     runden: a.runden && a.runden.anzahl ? { anzahl: a.runden.anzahl, offen: a.runden.offen } : null },
   // Verborgen: nur die Namen der besten fünf, alphabetisch und ohne Punkte – niemand kann den Stand ablesen
   kandidaten: a.teilnehmer.slice(0, 5).map((t) => t.name).sort((x, y) => x.localeCompare(y)),
@@ -297,6 +298,7 @@ const WEGE = [
     });
     return Object.assign(neuerStand_(), { fehler });
   }],
+  ['PUT', /^springen$/, true, ({ b }) => { props_().setProperty('SPRINGEN', b.an === true ? '1' : '0'); return neuerStand_(); }],
   ['PUT', /^wuerfel$/, true, ({ b }) => {
     if (!Number.isInteger(b.anzahl) || b.anzahl < 1 || b.anzahl > 10) throw fehler_(400, 'Bitte 1 bis 10 Würfel eintragen.');
     props_().setProperty('WUERFEL', String(b.anzahl)); return neuerStand_();

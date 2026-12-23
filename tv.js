@@ -32,6 +32,7 @@
     $('leer').hidden = l.length > 0 || zu;
     box.style.display = zu ? 'none' : '';
     raten(zu ? daten.kandidaten : null);
+    wuerfeln(v && v.beendet ? 0 : zu ? 5 : daten.springen && l.length ? 3 : 0, zu);
     if (zu) { $('seite').textContent = ''; seiten = 1; return; }
     $('leer').textContent = v ? 'Gleich geht es los – noch keine Teilnehmer.' : 'Zurzeit läuft keine Knobelrunde.';
     box.innerHTML = ''; $('seite').textContent = '';
@@ -66,6 +67,63 @@
     var vorher = daten;
     alt = stand; daten = d; zeichnen(neue);
     if (vorher) feiern(vorher, d);
+  }
+
+  /* ---------- Springende Würfel (räumlich gezeichnet) ---------- */
+  var SEITEN = [ // Normale, Achse u, Achse v, Augen – gegenüberliegende Seiten ergeben 7
+    [[0, 0, 1], [1, 0, 0], [0, 1, 0], 1], [[0, 0, -1], [-1, 0, 0], [0, 1, 0], 6],
+    [[1, 0, 0], [0, 0, -1], [0, 1, 0], 2], [[-1, 0, 0], [0, 0, 1], [0, 1, 0], 5],
+    [[0, 1, 0], [1, 0, 0], [0, 0, -1], 3], [[0, -1, 0], [1, 0, 0], [0, 0, 1], 4]];
+  var PUNKT = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]],
+    5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] };
+  var steine = [], hoch = false, wLaeuft = false, wZeit = 0;
+  function wuerfeln(anzahl, hoeher) {
+    hoch = hoeher;
+    $('wuerfel').hidden = !anzahl;
+    if (!anzahl) { wLaeuft = false; steine = []; return; }
+    var c = $('wuerfel'), b = Math.min(1600, window.innerWidth), h = Math.round(b * window.innerHeight / window.innerWidth);
+    if (c.width !== b || c.height !== h) { c.width = b; c.height = h; }
+    while (steine.length > anzahl) steine.pop();
+    while (steine.length < anzahl) {
+      var links = steine.length % 2 === 0; // abwechselnd von links und rechts hereinspringen
+      steine.push({ x: links ? -0.1 : 1.1, y: 0.5 + Math.random() * 0.3, vx: (links ? 1 : -1) * (0.13 + Math.random() * 0.12), vy: 0, w: [Math.random() * 6, Math.random() * 6], d: [2 + Math.random() * 2, 1.5 + Math.random() * 2] });
+    }
+    if (!wLaeuft) { wLaeuft = true; wZeit = Date.now(); requestAnimationFrame(wBild); }
+  }
+  function drehen(p, w) {
+    var a = Math.cos(w[0]), b = Math.sin(w[0]), c = Math.cos(w[1]), d = Math.sin(w[1]), y = p[1] * a - p[2] * b, z = p[1] * b + p[2] * a;
+    return [p[0] * c + z * d, y, -p[0] * d + z * c];
+  }
+  function ecke(g, r) {
+    g.beginPath(); g.moveTo(-1 + r, -1); g.arcTo(1, -1, 1, 1, r); g.arcTo(1, 1, -1, 1, r); g.arcTo(-1, 1, -1, -1, r); g.arcTo(-1, -1, 1, -1, r); g.closePath();
+  }
+  function wBild() {
+    if (!wLaeuft) return;
+    var c = $('wuerfel'), g = c.getContext('2d'), B = c.width, H = c.height, r = Math.min(B, H) * 0.05, jetzt = Date.now(), dt = Math.min(0.05, (jetzt - wZeit) / 1000);
+    wZeit = jetzt; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, B, H);
+    var rand = r * 1.5 / B, boden = 1 - r * 1.5 / H;
+    steine.forEach(function (s) {
+      s.vy += 1.7 * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.w[0] += s.d[0] * dt; s.w[1] += s.d[1] * dt;
+      if ((s.x < rand && s.vx < 0) || (s.x > 1 - rand && s.vx > 0)) { s.vx = -s.vx; s.d[1] = -s.d[1]; }
+      if (s.y > boden) { // Aufprall: neuer Sprung mit zufälliger Höhe, Weite und Drehung
+        var hoehe = hoch ? 0.25 + Math.random() * 0.45 : 0.12 + Math.random() * 0.3;
+        s.y = boden; s.vy = -Math.sqrt(2 * 1.7 * hoehe); s.vx = (s.vx < 0 ? -1 : 1) * (0.1 + Math.random() * 0.17);
+        s.d = [(Math.random() < 0.5 ? -1 : 1) * (1.5 + Math.random() * 3.5), (Math.random() < 0.5 ? -1 : 1) * (1.5 + Math.random() * 3.5)];
+      }
+      var X = s.x * B, Y = s.y * H, nah = Math.max(0.25, 1 - (boden - s.y) * 1.4);
+      g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 0.35 * nah; g.fillStyle = '#000';
+      g.save(); g.translate(X, H - r * 0.25); g.scale(1, 0.18); g.beginPath(); g.arc(0, 0, r * (1.7 - 0.5 * nah), 0, 6.3); g.fill(); g.restore(); g.globalAlpha = 1;
+      SEITEN.forEach(function (f) {
+        var n = drehen(f[0], s.w); if (n[2] <= 0.02) return;
+        var u = drehen(f[1], s.w), v = drehen(f[2], s.w), hell = Math.round(168 + 87 * Math.max(0, n[2] * 0.75 - n[1] * 0.45));
+        g.setTransform(u[0] * r, u[1] * r, v[0] * r, v[1] * r, X + n[0] * r, Y + n[1] * r);
+        hell = Math.min(255, hell); g.fillStyle = 'rgb(' + hell + ',' + hell + ',' + Math.round(hell * 0.96) + ')';
+        ecke(g, 0.24); g.fill(); g.lineWidth = 0.05; g.strokeStyle = 'rgba(0,0,0,.28)'; g.stroke();
+        g.fillStyle = f[3] === 1 || f[3] === 6 ? '#b3261a' : '#17211b'; // 1 und 6 sind die guten Würfe
+        PUNKT[f[3]].forEach(function (p) { g.beginPath(); g.arc(p[0] * 0.52, p[1] * 0.52, f[3] === 1 ? 0.25 : 0.18, 0, 6.3); g.fill(); });
+      });
+    });
+    requestAnimationFrame(wBild);
   }
 
   /* ---------- Rangliste verborgen: die besten fünf tauschen zufällig die Plätze ---------- */

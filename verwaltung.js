@@ -177,6 +177,7 @@ function steuerung() {
     await api('POST', 'verbergen', { id: v.id, verborgen: !v.verborgen }); ergebnisse(true);
   }, (v.automatik ? 'Automatik aus. ' : '') + (v.verborgen ? 'Der Fernseher zeigt wieder die Rangliste' : 'Die Rangliste ist auf dem Fernseher verborgen')) }, v.verborgen ? 'Rangliste Gesamt' : 'Rangliste verbergen'),
   el('button', { type: 'button', class: v.automatik ? 'haupt' : '', 'aria-pressed': v.automatik ? 'true' : 'false', onclick: (e) => tun(e.currentTarget, () => automatik(!v.automatik, 0), v.automatik ? 'Automatik aus' : 'Automatik an – die App entscheidet selbst') }, v.automatik ? 'Automatik an' : 'Automatik'),
+  el('button', { type: 'button', class: stand.springen ? 'haupt' : '', 'aria-pressed': stand.springen ? 'true' : 'false', onclick: (e) => tun(e.currentTarget, async () => { await api('PUT', 'springen', { an: !stand.springen }); ergebnisse(true); }, stand.springen ? 'Würfel aus' : 'Die Würfel springen jetzt auf dem Fernseher') }, stand.springen ? 'Würfel springen an' : 'Würfel springen'),
   el('button', { type: 'button', class: 'rot', onclick: beendenFragen }, 'Spiel beenden')];
 }
 async function automatik(an, sekunden) { festeZeit = false; await api('POST', 'automatik', { id: stand.veranstaltung.id, an, sekunden }); ergebnisse(true); }
@@ -185,7 +186,7 @@ let festeZeit = false;
 function steuerZeigen() {
   const sb = document.getElementById('steuerbox'), ab = document.getElementById('autobox'), v = stand.veranstaltung;
   if (!sb || !ab) return;
-  const a = v.automatik, da = stand.teilnehmer.length > 0, k1 = [da, v.id, v.verborgen, !!a].join(), k2 = [da, v.id, a && a.start, a && a.sekunden, festeZeit].join();
+  const a = v.automatik, da = stand.teilnehmer.length > 0, k1 = [da, v.id, v.verborgen, !!a, stand.springen].join(), k2 = [da, v.id, a && a.start, a && a.sekunden, festeZeit].join();
   if (sb.dataset.k !== k1) { sb.dataset.k = k1; sb.replaceChildren(...steuerung()); }
   if (ab.dataset.k !== k2) { ab.dataset.k = k2; ab.replaceChildren(...(a && da ? automatikFeld(a) : [])); }
   const st = document.getElementById('autostatus');
