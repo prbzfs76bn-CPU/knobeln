@@ -26,7 +26,7 @@
     $('r1').textContent = v && v.beendet ? 'Endstand' : gr ? 'Gesamtrunde ' + gr : '';
     $('r2').textContent = tag;
     var ende = istEnde(daten);
-    if (daten.logo !== logo) { logo = daten.logo; $('logo').hidden = true; knobel.logo(logo).then(function (b) { if (b) { $('logo').src = b; $('logo').hidden = false; } }, function () { logo = -1; }); }
+    if (daten.logo !== logo) { logo = daten.logo; $('logo').hidden = true; knobel.logo(logo).then(function (b) { if (b) logoZeigen(b); }, function () { logo = -1; }); }
     var zu = !!daten.verborgen && daten.kandidaten.length > 0;
     $('spalten').style.visibility = l.length || zu ? '' : 'hidden';
     $('leer').hidden = l.length > 0 || zu;
@@ -116,6 +116,38 @@
     var vorher = daten;
     alt = stand; daten = d; zeichnen(neue);
     if (vorher) feiern(vorher, d);
+  }
+
+  function logoZeigen(b) {
+    var i = new Image();
+    i.onload = function () {
+      var w = null; try { w = weissesLogo(i); } catch (e) { /* dann eben unverändert */ }
+      $('logo').src = w || b; $('logo').className = w ? '' : 'feld'; $('logo').hidden = false;
+    };
+    i.src = b;
+  }
+  /* ---------- Vereinslogo in Weiß für den grünen Fernseher-Hintergrund ----------
+   * Das Grün wird durchsichtig, alles Helle (Rahmen, Schrift, Scheibe, Gewehre) weiß, der schwarze Adler ebenfalls weiß.
+   * Das hochgeladene Logo bleibt unverändert und wird weiter für den Druck benutzt. */
+  function weissesLogo(bild) {
+    var c = document.createElement('canvas'), W = c.width = bild.naturalWidth, H = c.height = bild.naturalHeight, g = c.getContext('2d');
+    g.drawImage(bild, 0, 0);
+    var o = g.getImageData(0, 0, W, H), d = o.data, i, gruen = 0, voll = 0;
+    for (i = 0; i < d.length; i += 4) if (d[i + 3] > 128) { voll++; if (d[i] < 70 && d[i + 1] > 60 && d[i + 1] < 150 && d[i + 2] < 90) gruen++; }
+    if (!voll || gruen / voll < 0.35) return null; // anderes Logo: unverändert auf weißem Feld zeigen
+    var x0 = W, y0 = H, x1 = 0, y1 = 0;
+    for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) {
+      i = (y * W + x) * 4;
+      var a = Math.min(1, d[i] / 255 * 1.25), u = x / W, v = y / H, dx = u - 0.5035, dy = v - 0.4955;
+      if (u > 0.31 && u < 0.73 && v > 0.235 && v < 0.395 && dx * dx + dy * dy > 0.0149 && !(d[i + 2] > 120)) a = Math.max(0, Math.min(1, 1.15 - d[i + 1] / 80)); // Adler
+      a = a < 0.08 ? 0 : a * d[i + 3];
+      d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = a;
+      if (a > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    }
+    g.putImageData(o, 0, 0);
+    var z = document.createElement('canvas'); z.width = x1 - x0 + 1; z.height = y1 - y0 + 1;
+    z.getContext('2d').drawImage(c, -x0, -y0);
+    return z.toDataURL('image/png');
   }
 
   /* ---------- Springende Würfel (räumlich gezeichnet) ---------- */
