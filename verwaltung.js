@@ -596,6 +596,7 @@ async function einstellungen() {
   const datei = el('input', { type: 'file', accept: 'image/png,image/jpeg', hidden: true, onchange: (e) => { const x = e.target.files[0]; if (x) tun(null, async () => { await api('PUT', 'logo', { bild: await verkleinern(x) }); einstellungen(); }, 'Logo gespeichert'); } });
   inhalt.replaceChildren(
     el('div', { class: 'karte' }, el('h2', {}, 'Adresse für den Fernseher'), adr.map((a) => el('p', { class: 'adresse' }, a)), el('p', { class: 'grau' }, 'Im Browser des Fernsehers eingeben, dann „Vollbild“ drücken.')),
+    anzeigeKarte(),
     el('div', { class: 'karte' }, el('h2', {}, 'Anzahl der Würfel'), el('p', { class: 'grau', style: 'margin-bottom:12px' }, 'Gilt ab der nächsten Eingabe. Schon eingetragene Ergebnisse bleiben, wie sie sind.'),
       formular({ class: 'reihe' }, (k, f) => tun(k, () => api('PUT', 'wuerfel', { anzahl: Number(f.anz.value) }), 'Gespeichert'),
         el('input', { name: 'anz', type: 'number', inputmode: 'numeric', min: 1, max: 10, value: stand.wuerfel, 'aria-label': 'Anzahl der Würfel' }), el('button', { class: 'haupt' }, 'Speichern'))),
@@ -608,6 +609,29 @@ async function einstellungen() {
         b.id === d.ich ? el('button', { onclick: passwortFenster }, 'Passwort ändern')
           : el('button', { class: 'rot', onclick: () => fragen('Zugang löschen?', '„' + b.name + '“ kann sich danach nicht mehr anmelden.', 'Löschen', async () => { await api('DELETE', 'benutzer/' + b.id); einstellungen(); }, 'Gelöscht') }, 'Löschen'))),
       el('button', { style: 'margin-top:14px', onclick: benutzerFenster }, 'Person hinzufügen')));
+}
+// Was zeigt der Fernseher? Gilt sofort nach dem Antippen.
+function anzeigeKarte() {
+  const karte = el('div', { class: 'karte anzeige' }), feste = [0, 3, 5, 6, 10];
+  let andere = false;
+  const zeigen = () => {
+    const z = stand.anzeige, eigen = andere || !feste.includes(z.anzahl);
+    const setzen = (anzahl, wen) => (e) => tun(e && e.currentTarget, async () => { await api('PUT', 'anzeige', { anzahl, wen }); andere = false; zeigen(); }, 'Der Fernseher ist umgestellt');
+    const knopf = (an, t, fn) => el('button', { type: 'button', class: an ? 'an' : '', 'aria-pressed': an ? 'true' : 'false', onclick: fn }, t);
+    const n = z.anzahl, satz = !n ? 'alle Teilnehmer' : z.wen === 'letzte' ? (n === 1 ? 'nur den letzten Platz' : 'die letzten ' + n) : (n === 1 ? 'den ersten Platz' : 'die ersten ' + n) + (z.wen === 'erste+letzter' ? ' und den letzten Platz' : '');
+    karte.replaceChildren(el('h2', {}, 'Anzeige auf dem Fernseher'),
+      el('h3', {}, 'Wie viele?'),
+      el('div', { class: 'wahl' }, feste.map((x) => knopf(!eigen && n === x, x ? String(x) : 'Alle', setzen(x, z.wen))), knopf(eigen, 'Andere Zahl', () => { andere = true; zeigen(); })),
+      eigen ? formular({ class: 'reihe', style: 'margin-top:10px' }, (k, f) => {
+        const x = Number(f.zahl.value);
+        if (!Number.isInteger(x) || x < 1 || x > 200) { meldung('Bitte eine Zahl von 1 bis 200 eingeben.', true); return; }
+        tun(k, async () => { await api('PUT', 'anzeige', { anzahl: x, wen: z.wen }); andere = false; zeigen(); }, 'Der Fernseher ist umgestellt');
+      }, el('input', { name: 'zahl', type: 'number', inputmode: 'numeric', min: 1, max: 200, value: n || '', placeholder: 'z. B. 8', 'aria-label': 'Andere Zahl' }), el('button', { class: 'haupt' }, 'Übernehmen')) : '',
+      n ? el('h3', {}, 'Wen?') : '',
+      n ? el('div', { class: 'wahl' }, knopf(z.wen === 'erste', 'Die Ersten', setzen(n, 'erste')), knopf(z.wen === 'erste+letzter', 'Die Ersten und den Letzten', setzen(n, 'erste+letzter')), knopf(z.wen === 'letzte', 'Die Letzten', setzen(n, 'letzte'))) : '',
+      el('p', { class: 'ergebnissatz' }, 'Der Fernseher zeigt ' + satz + '.'));
+  };
+  zeigen(); return karte;
 }
 // Logo auf höchstens 420 Pixel verkleinern, damit es schnell lädt
 async function verkleinern(datei) {

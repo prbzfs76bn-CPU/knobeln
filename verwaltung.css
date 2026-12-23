@@ -159,3 +159,8 @@ dialog .ergebnis.warn{font-size:20px;color:var(--rot);line-height:38px}
 .tn.weg .haken{background:var(--rot);border-color:var(--rot)}
 .loeschleiste{position:sticky;bottom:0;display:flex;gap:12px;background:#f3f6f4;padding:12px 0 max(12px,env(safe-area-inset-bottom));z-index:2}
 .loeschleiste button{flex:1}
+.anzeige h3{font-size:19px;margin:14px 0 8px}
+.wahl{display:flex;flex-wrap:wrap;gap:10px}
+.wahl button{flex:1 1 auto;min-width:70px;padding:10px 16px}
+.wahl button.an{background:var(--gruen);color:#fff}
+.ergebnissatz{margin-top:16px;padding:12px 16px;background:var(--hell);border-radius:12px;font-weight:700}

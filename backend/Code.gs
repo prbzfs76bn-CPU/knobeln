@@ -146,28 +146,39 @@ function lage_(v, l, ru) {
     knapp: n > 1 && l[0].gesamt - l[1].gesamt <= 60 };
 }
 const wuerfel_ = () => Number(props_().getProperty('WUERFEL') || 3);
+// Was der Fernseher zeigt: „Anzahl|wen“, Anzahl 0 = alle, wen = erste, erste+letzter oder letzte
+const WEN = ['erste', 'erste+letzter', 'letzte'];
+function anzeige_() { const t = String(props_().getProperty('ANZEIGE') || '0|erste').split('|'); return { anzahl: Number(t[0]) || 0, wen: WEN.indexOf(t[1]) >= 0 ? t[1] : 'erste' }; }
+function auswahl_(l, z, beendet) {
+  const n = z.anzahl;
+  if (!n || n >= l.length) return l;
+  if (z.wen === 'letzte' && !beendet) return l.slice(-n); // nach Spielende stehen immer die Sieger da
+  const e = l.slice(0, n);
+  return z.wen === 'erste+letzter' ? e.concat(Object.assign({ extra: l.length > n + 1 }, l[l.length - 1])) : e;
+}
 const springen_ = () => props_().getProperty('SPRINGEN') === '1'; // Würfel hüpfen auf dem Fernseher
 function ansicht_(v) {
   const l = v ? tn_(v.id) : [], ru = v && v.art === 'knobeln' ? runden(l, v.durchgaenge) : null, rang = v ? rangliste(l, v.art) : [];
   const lage = v ? lage_(v, rang, ru) : null;
-  return { felder: FELDER, wuerfel: wuerfel_(), springen: springen_(), veranstaltung: v && Object.assign({}, v, { verborgen: istVerborgen_(lage, Date.now()) }), runden: ru, lage,
+  return { felder: FELDER, wuerfel: wuerfel_(), springen: springen_(), anzeige: anzeige_(), veranstaltung: v && Object.assign({}, v, { verborgen: istVerborgen_(lage, Date.now()) }), runden: ru, lage,
     teilnehmer: rang.map((t) => ({ id: t.id, nr: t.nr, name: t.name, werte: t.werte, gesamt: t.gesamt, platz: t.platz })) };
 }
 // Beide Fassungen (sichtbar und verborgen) kommen in den Zwischenspeicher, welche gilt, entscheidet die Uhrzeit der Abfrage.
 function paket_(a) {
-  const v = a.veranstaltung;
-  return { lage: a.lage, fest: { veranstaltung: v && { name: v.name, datum: v.datum, beendet: v.beendet }, anzahl: a.teilnehmer.length, springen: a.springen, logo: Number(props_().getProperty('LOGO') || 0),
+  const v = a.veranstaltung, alle = a.teilnehmer.map((t) => ({ platz: t.platz, nr: t.nr, name: t.name, gesamt: t.gesamt })), u = alle[alle.length - 1];
+  return { lage: a.lage, fest: { veranstaltung: v && { name: v.name, datum: v.datum, beendet: v.beendet }, anzahl: alle.length, letzterPlatz: u && u.gesamt < alle[0].gesamt ? u.platz : 0,
+    sieger: v && v.beendet && u ? { namen: alle.filter((t) => t.platz === 1).map((t) => t.name), punkte: alle[0].gesamt } : null, springen: a.springen, logo: Number(props_().getProperty('LOGO') || 0),
     runden: a.runden && a.runden.anzahl ? { anzahl: a.runden.anzahl, offen: a.runden.offen } : null },
   // Verborgen: nur die Namen der besten fünf, alphabetisch und ohne Punkte – niemand kann den Stand ablesen
   kandidaten: a.teilnehmer.slice(0, 5).map((t) => t.name).sort((x, y) => x.localeCompare(y)),
-  liste: a.teilnehmer.map((t) => ({ platz: t.platz, nr: t.nr, name: t.name, gesamt: t.gesamt })) };
+  liste: auswahl_(alle, a.anzeige, !!(v && v.beendet)) };
 }
 function oeffentlich_(p) {
   const zu = !!p.lage && istVerborgen_(p.lage, Date.now());
   return Object.assign({ verborgen: zu, kandidaten: zu ? p.kandidaten : [], liste: zu ? [] : p.liste }, p.fest);
 }
 // Die Fernseher fragen oft nach – deshalb kommt die Antwort aus dem schnellen Zwischenspeicher.
-function merken_(p) { const t = JSON.stringify(p); if (t.length < 30000) CacheService.getScriptCache().put('rang2', t, 60); else CacheService.getScriptCache().remove('rang2'); return p; }
+function merken_(p) { const t = JSON.stringify(p); if (t.length < 30000) CacheService.getScriptCache().put('rang3', t, 60); else CacheService.getScriptCache().remove('rang3'); return p; }
 function neuerStand_() { SpreadsheetApp.flush(); const a = ansicht_(aktive_()); merken_(paket_(a)); return { stand: a }; }
 
 /* ================= Sicherungen ================= */
@@ -255,7 +266,7 @@ function tnZeilenLoeschen_(l) {
 
 /* ================= Schnittstelle: [Methode, Muster, geschützt, Funktion] ================= */
 const WEGE = [
-  ['GET', /^rangliste$/, false, () => { const c = CacheService.getScriptCache().get('rang2'); return oeffentlich_(c ? JSON.parse(c) : merken_(paket_(ansicht_(aktive_())))); }],
+  ['GET', /^rangliste$/, false, () => { const c = CacheService.getScriptCache().get('rang3'); return oeffentlich_(c ? JSON.parse(c) : merken_(paket_(ansicht_(aktive_())))); }],
   ['GET', /^logo$/, false, () => ({ bild: (zeilen_('logo')[0] || { z: [] }).z.join('') })],
   ['GET', /^status$/, false, ({ ich }) => ({ eingerichtet: benutzer_().length > 0, codeNoetig: true, benutzer: ich && ich.name })],
   ['POST', /^einrichten$/, false, ({ b }) => {
@@ -297,6 +308,11 @@ const WEGE = [
       } catch (e) { if (!e.status) throw e; fehler.push(e.message); }
     });
     return Object.assign(neuerStand_(), { fehler });
+  }],
+  ['PUT', /^anzeige$/, true, ({ b }) => {
+    if (!Number.isInteger(b.anzahl) || b.anzahl < 0 || b.anzahl > 200) throw fehler_(400, 'Bitte eine Zahl von 1 bis 200 eingeben.');
+    if (WEN.indexOf(b.wen) < 0) throw fehler_(400, 'Bitte auswählen, wer angezeigt wird.');
+    props_().setProperty('ANZEIGE', b.anzahl + '|' + b.wen); return neuerStand_();
   }],
   ['PUT', /^springen$/, true, ({ b }) => { props_().setProperty('SPRINGEN', b.an === true ? '1' : '0'); return neuerStand_(); }],
   ['PUT', /^wuerfel$/, true, ({ b }) => {

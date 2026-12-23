@@ -7,7 +7,7 @@
   function zeile(t, hoehe, neu, ende) {
     var z = document.createElement('div');
     z.className = 'zeile' + (t.platz <= 3 && t.gesamt > 0 ? ' p' + t.platz : '') + (neu ? ' neu' : '') + (ende && t.platz === 1 && t.gesamt > 0 ? ' sieger' : '') + (t.platz === letztePlatzNr && t.platz > 3 ? ' letzter' : '');
-    if (hoehe) { z.style.height = hoehe + 'px'; z.style.fontSize = Math.round(hoehe * 0.56) + 'px'; }
+    if (hoehe) { z.style.height = hoehe + 'px'; z.style.fontSize = Math.round(Math.min(hoehe * 0.56, window.innerWidth * 0.042)) + 'px'; }
     [['platz', t.platz + '.'], ['name', t.name], ['punkte', t.gesamt]].forEach(function (s) {
       var e = document.createElement('span'); e.className = s[0]; e.textContent = s[1]; z.appendChild(e);
     });
@@ -40,11 +40,13 @@
     seiten = 1;
     if (klein) { l.forEach(function (t) { box.appendChild(zeile(t, 0, neue[t.nr], ende)); }); letzter(l, box, true); return; }
 
-    var H = box.clientHeight, luft = window.innerHeight * 0.007, gross = 1.25;
+    // Steht der letzte Platz allein unter den Ersten, bekommt er etwas Abstand
+    var letzteZeile = l[l.length - 1], spalt = letzteZeile && letzteZeile.extra ? window.innerHeight * 0.035 : 0;
+    var H = box.clientHeight - spalt, luft = window.innerHeight * 0.007, gross = l.length && l[0].platz > 1 ? 1 : 1.25;
     // Die drei obersten Zeilen bleiben immer stehen, der Rest blättert.
     var oben = l.slice(0, 3), rest = l.slice(3);
     var h = (H - l.length * luft) / (oben.length * gross + rest.length);
-    var min = H / 11.5, max = H / 7.5;
+    var min = H / 11.5, max = H / (l.length <= 6 ? 5.2 : 7.5);
     if (h > max) h = max;
     if (h < min) {
       h = min;
@@ -57,6 +59,7 @@
     }
     oben.forEach(function (t) { box.appendChild(zeile(t, Math.floor(h * gross), neue[t.nr], ende)); });
     rest.forEach(function (t) { box.appendChild(zeile(t, Math.floor(h), neue[t.nr], ende)); });
+    if (spalt && (!rest.length || rest[rest.length - 1] === letzteZeile)) box.lastChild.style.marginTop = Math.round(spalt) + 'px';
     letzter(l, box, !rest.length || rest[rest.length - 1] === l[l.length - 1]);
   }
 
@@ -64,11 +67,11 @@
   var mann = null, letztePlatzNr = 0;
   // Erst wenn die erste Runde durch ist und es einen Unterschied gibt, steht ein Letzter fest
   function letztenBestimmen(l) {
-    var u = l[l.length - 1], r = daten.runden, v = daten.veranstaltung;
-    letztePlatzNr = u && u.gesamt < l[0].gesamt && (!r || r.offen !== 1 || v.beendet) ? u.platz : 0;
+    var r = daten.runden, v = daten.veranstaltung;
+    letztePlatzNr = l.length && daten.letzterPlatz && (!r || r.offen !== 1 || v.beendet) ? daten.letzterPlatz : 0;
   }
   function letzter(l, box, zuSehen) {
-    if (!zuSehen || !letztePlatzNr) return;
+    if (!zuSehen || !letztePlatzNr || l[l.length - 1].platz !== letztePlatzNr) return;
     if (!mann) {
       mann = document.createElement('div'); mann.className = 'mann';
       mann.innerHTML = '<svg viewBox="0 0 60 64"><g class="koerper">' +
@@ -87,7 +90,7 @@
     var neue = {}, stand = {}, erst = !daten;
     d.liste.forEach(function (t) {
       stand[t.nr] = t.gesamt;
-      if (!erst && alt[t.nr] !== t.gesamt) neue[t.nr] = true;
+      if (!erst && alt[t.nr] !== undefined && alt[t.nr] !== t.gesamt) neue[t.nr] = true;
     });
     var vorher = daten;
     alt = stand; daten = d; zeichnen(neue);
@@ -208,8 +211,8 @@
     if (!gleicheRunde(a, b) || (istEnde(a) && !istEnde(b))) { siegWeg(); return; }
     var folge = [];
     if (istEnde(b) && !istEnde(a)) {
-      var erste = b.liste.filter(function (t) { return t.platz === 1; });
-      folge.push([erste.length > 1 ? 'Gesamtsieger (Gleichstand)' : 'Gesamtsieger', erste.map(function (t) { return t.name; }), erste[0].gesamt + ' Punkte', 25000]);
+      var g = b.sieger;
+      if (g) folge.push([g.namen.length > 1 ? 'Gesamtsieger (Gleichstand)' : 'Gesamtsieger', g.namen, g.punkte + ' Punkte', 25000]);
     }
     if (folge.length) siegZeigen(folge);
   }
