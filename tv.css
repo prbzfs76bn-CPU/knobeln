@@ -87,3 +87,28 @@ body.klein{overflow:auto;padding:16px 14px 40px;height:auto}
 #rennen{z-index:0}
 #spruch{position:relative;z-index:4;text-shadow:0 0 1vh #0c2f1f,0 0 1vh #0c2f1f,0 0 .4vh #0c2f1f,0 0 .4vh #0c2f1f,0 0 2vh #0c2f1f}
 footer{position:relative;z-index:4}
+
+/* Letzter Platz */
+#liste .zeile{position:relative}
+#liste .letzter{background:#a3263b;color:#fff}
+.mann{position:absolute;left:0;top:0;bottom:0;display:flex;align-items:center;animation:laufen 16s linear infinite;pointer-events:none;will-change:transform}
+.mann svg{height:96%;width:auto;display:block;animation:wenden 16s steps(1) infinite}
+.mann b{font-size:.55em;margin-left:.3em;white-space:nowrap;background:#fff;color:#17211b;border-radius:.6em;padding:.1em .5em;animation:lachen .9s ease-in-out infinite}
+.mann path,.mann circle{fill:none;stroke:#17211b;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round}
+.mann .kopf{fill:#ffd94a;stroke-width:2}
+.mann .auge{stroke-width:2.2}
+.mann .mund{fill:#7a1020;stroke-width:1.8;transform-origin:30px 15.5px;animation:mund .45s ease-in-out infinite alternate}
+.mann .koerper{animation:huepfen .45s ease-in-out infinite alternate}
+.mann .bein{transform-origin:30px 42px;animation:schritt .45s ease-in-out infinite alternate}
+.mann .b2{animation-direction:alternate-reverse}
+.mann .arm{transform-origin:30px 30px;animation:schritt .45s ease-in-out infinite alternate}
+#liste .mann path,#liste .mann circle{stroke:#fff}
+#liste .mann .kopf,#liste .mann .auge,#liste .mann .mund{stroke:#17211b}
+#liste .p1 .mann path:not(.auge):not(.mund),#liste .p2 .mann path:not(.auge):not(.mund),#liste .p3 .mann path:not(.auge):not(.mund){stroke:#17211b}
+@keyframes laufen{0%{transform:translateX(-16vw)}48%,50%{transform:translateX(96vw)}98%,100%{transform:translateX(-16vw)}}
+@keyframes wenden{0%{transform:scaleX(1)}49%{transform:scaleX(-1)}99%{transform:scaleX(1)}}
+@keyframes schritt{from{transform:rotate(-32deg)}to{transform:rotate(32deg)}}
+@keyframes huepfen{from{transform:translateY(0)}to{transform:translateY(2.5px)}}
+@keyframes mund{from{transform:scaleY(.55)}to{transform:scaleY(1.15)}}
+@keyframes lachen{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg)}}
+#liste .zeile.letzter,#liste .zeile:last-child{overflow:hidden}

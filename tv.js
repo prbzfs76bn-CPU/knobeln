@@ -37,7 +37,7 @@
     $('leer').textContent = v ? 'Gleich geht es los – noch keine Teilnehmer.' : 'Zurzeit läuft keine Knobelrunde.';
     box.innerHTML = ''; $('seite').textContent = '';
     seiten = 1;
-    if (klein) { l.forEach(function (t) { box.appendChild(zeile(t, 0, neue[t.nr], ende)); }); return; }
+    if (klein) { l.forEach(function (t) { box.appendChild(zeile(t, 0, neue[t.nr], ende)); }); letzter(l, box, true); return; }
 
     var H = box.clientHeight, luft = window.innerHeight * 0.007, gross = 1.25;
     // Die drei obersten Zeilen bleiben immer stehen, der Rest blättert.
@@ -56,6 +56,29 @@
     }
     oben.forEach(function (t) { box.appendChild(zeile(t, Math.floor(h * gross), neue[t.nr], ende)); });
     rest.forEach(function (t) { box.appendChild(zeile(t, Math.floor(h), neue[t.nr], ende)); });
+    letzter(l, box, !rest.length || rest[rest.length - 1] === l[l.length - 1]);
+  }
+
+  /* ---------- Letzter Platz: rot, und ein lachendes Männchen läuft durch die Zeile ---------- */
+  var mann = null;
+  function letzter(l, box, zuSehen) {
+    var u = l[l.length - 1];
+    if (!u || u.gesamt === l[0].gesamt) return; // noch kein Unterschied, also auch kein Letzter
+    var ab = l.filter(function (t) { return t.platz === u.platz; }).length;
+    if (!zuSehen) return;
+    for (var i = 0; i < ab && box.children.length - 1 - i >= 0; i++) if (u.platz > 3) box.children[box.children.length - 1 - i].className += ' letzter';
+    if (!mann) {
+      mann = document.createElement('div'); mann.className = 'mann';
+      mann.innerHTML = '<svg viewBox="0 0 60 64"><g class="koerper">' +
+        '<path class="bein b1" d="M30 42 L30 60 L36 60"/><path class="bein b2" d="M30 42 L30 60 L36 60"/>' +
+        '<path d="M30 26 L30 43"/><path class="arm a1" d="M30 30 L42 24"/><path class="arm a2" d="M30 30 L18 24"/>' +
+        '<circle cx="30" cy="14" r="12.5" class="kopf"/><path class="auge" d="M22 11 q3 -5 6 0 M32 11 q3 -5 6 0"/><path class="mund" d="M21.500 15.500 h17 a8.500 7.500 0 0 1 -17 0z"/></g></svg><b>Ha ha!</b>';
+    }
+    // Die Zeilen werden oft neu gezeichnet: Der Start richtet sich nach der Uhr, damit er nicht jedes Mal von vorn losläuft
+    var z = -((Date.now() / 1000) % 16) + 's';
+    mann.style.webkitAnimationDelay = mann.style.animationDelay = z;
+    mann.firstChild.style.webkitAnimationDelay = mann.firstChild.style.animationDelay = z;
+    box.lastChild.appendChild(mann);
   }
 
   function uebernehmen(d) {
