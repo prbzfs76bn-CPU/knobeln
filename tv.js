@@ -63,7 +63,7 @@
     letzter(l, box, !rest.length || rest[rest.length - 1] === l[l.length - 1]);
   }
 
-  /* ---------- Letzter Platz: rot, und ein lachender kleiner Schütze läuft durch die Zeile ---------- */
+  /* ---------- Letzter Platz: rot, und ein trauriger kleiner Schütze trägt die rote Laterne durch die Zeile ---------- */
   var mann = null, letztePlatzNr = 0;
   // Erst wenn die erste Runde durch ist und es einen Unterschied gibt, steht ein Letzter fest
   function letztenBestimmen(l) {
@@ -74,29 +74,34 @@
     if (!zuSehen || !letztePlatzNr || l[l.length - 1].platz !== letztePlatzNr) return;
     if (!mann) {
       mann = document.createElement('div'); mann.className = 'mann';
-// Kleiner Schütze: Hut mit Feder, grüne Jacke mit Schnur und Orden, helle Hose
-      mann.innerHTML = '<svg viewBox="0 0 64 80"><g class="koerper">' +
+// Trauriger kleiner Schütze mit der roten Laterne: Hut mit Feder, grüne Jacke mit Schnur und Orden, helle Hose
+      mann.innerHTML = '<svg viewBox="6 0 70 80"><g class="koerper">' +
         '<g class="bein b1"><path d="M28 54 h8 v17 h-8z" fill="#f4efe2"/><path d="M28 70 h11 q3 0 3 5 h-14z" fill="#1b1b1b"/></g>' +
         '<g class="bein b2"><path d="M28 54 h8 v17 h-8z" fill="#fffdf6"/><path d="M28 70 h11 q3 0 3 5 h-14z" fill="#1b1b1b"/></g>' +
-        '<g class="arm a2"><path d="M24 40 L12 31" stroke="#1f7a43" stroke-width="7"/><circle cx="10.500" cy="29.500" r="3.600" fill="#f3c9a0"/></g>' +
+        '<g class="arm a2"><path d="M24 41 L17 54" stroke="#1f7a43" stroke-width="7"/><circle cx="16" cy="57" r="3.600" fill="#f3c9a0"/></g>' +
         '<path d="M21 37 q11 -5 22 0 l2.500 20 h-27z" fill="#259150" stroke="#fff" stroke-width="1.300"/>' +
         '<path d="M32 35.500 v21" stroke="#0f4d29" stroke-width="1.300"/><path d="M28 34 l4 6 l4 -6z" fill="#fff"/>' +
         '<path d="M23 38 q3 10 9 8" stroke="#e8e8ee" stroke-width="1.700" fill="none"/>' + // Schützenschnur
         '<circle cx="35" cy="45" r=".900" fill="#ffd94a"/><circle cx="35" cy="50" r=".900" fill="#ffd94a"/>' +
         '<path d="M38.500 41 h4 l-.600 4 h-2.800z" fill="#fff"/><circle cx="40.500" cy="47.500" r="2.600" fill="#ffd23c" stroke="#a87400" stroke-width=".700"/>' + // Orden
-        '<g class="arm a1"><path d="M40 40 L52 31" stroke="#259150" stroke-width="7"/><circle cx="53.500" cy="29.500" r="3.600" fill="#f7d3ad"/></g>' +
+        '<g class="arm a1"><g class="laterne"><circle class="schein" cx="62" cy="57" r="14" fill="#ffd27a" opacity=".550"/>' +
+        '<path d="M56 48 q6 -9 12 0" stroke="#fff" stroke-width="1.600" fill="none"/><path d="M55 48 h14 l-2 -3.500 h-10z" fill="#1b1b1b" stroke="#fff" stroke-width="1"/>' +
+        '<path d="M56 48.500 h12 v15 h-12z" fill="#ff2a1f" stroke="#fff" stroke-width="1.600"/><path d="M60 48.500 v15 M64 48.500 v15" stroke="#8d0f0a" stroke-width=".900"/>' +
+        '<path d="M62 52 q4 5 0 9 q-4 -4 0 -9z" fill="#ffe27a"/><path d="M54.500 63.500 h15 v3 h-15z" fill="#1b1b1b" stroke="#fff" stroke-width="1"/></g>' +
+        '<path d="M40 41 L59 42.500" stroke="#259150" stroke-width="7"/><circle cx="62" cy="42.500" r="3.600" fill="#f7d3ad"/></g><g class="kopf">' +
         '<circle cx="32" cy="23" r="12" fill="#f7d3ad" stroke="#7a4a22" stroke-width=".900"/>' +
         '<circle cx="24" cy="26" r="2.300" fill="#f09a86"/><circle cx="40" cy="26" r="2.300" fill="#f09a86"/>' +
-        '<path d="M25 21 q2.800 -4.500 5.600 0 M33.500 21 q2.800 -4.500 5.600 0" stroke="#1b1b1b" stroke-width="1.900" fill="none"/>' +
-        '<path class="mund" d="M25 25 h14 a7 7 0 0 1 -14 0z" fill="#7a1020" stroke="#3d0810" stroke-width=".800"/>' +
-        '<path d="M26 25.400 h12 v1.800 h-12z" fill="#fff"/>' +
+        '<circle cx="27.500" cy="22.500" r="1.900" fill="#1b1b1b"/><circle cx="37" cy="22.500" r="1.900" fill="#1b1b1b"/>' +
+        '<path d="M23.500 19.800 l5.500 -2.200 M41 19.800 l-5.500 -2.200" stroke="#5a3416" stroke-width="1.700" fill="none"/>' + // Sorgenfalten
+        '<path class="mund" d="M26.500 31.200 q5.500 -5.500 11 0" stroke="#7a1020" stroke-width="2" fill="none"/>' +
+        '<path class="traene" d="M39.500 24.500 q2.600 3.600 0 5 q-2.600 -1.400 0 -5z" fill="#5cc4ff" stroke="#fff" stroke-width=".500"/>' +
         '<path d="M20.500 14 q1 -12 11.500 -12 q10.500 0 11.500 12z" fill="#1f7a43" stroke="#fff" stroke-width="1.300"/>' + // Hut
         '<path d="M20.700 11 h22.600 l.300 3 h-23.200z" fill="#0f4d29"/><path d="M14.500 15.500 q17.500 -5 35 0 q-17.500 4 -35 0z" fill="#259150" stroke="#fff" stroke-width="1.200"/>' +
         '<path class="feder" d="M41 12 q1 -9 10 -11 q-1 8 -8.500 12z" fill="#fff" stroke="#c9ced3" stroke-width=".700"/>' +
-        '</g></svg><b>Ha ha!</b>';
+        '</g></g></svg><b>Och nö …</b>';
     }
     // Die Zeilen werden oft neu gezeichnet: Der Start richtet sich nach der Uhr, damit er nicht jedes Mal von vorn losläuft
-    var z = -((Date.now() / 1000) % 16) + 's';
+    var z = -((Date.now() / 1000) % 24) + 's';
     mann.style.webkitAnimationDelay = mann.style.animationDelay = z;
     mann.firstChild.style.webkitAnimationDelay = mann.firstChild.style.animationDelay = z;
     box.lastChild.appendChild(mann);
