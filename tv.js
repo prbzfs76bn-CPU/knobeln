@@ -6,7 +6,7 @@
 
   function zeile(t, hoehe, neu, ende) {
     var z = document.createElement('div');
-    z.className = 'zeile' + (t.platz <= 3 && t.gesamt > 0 ? ' p' + t.platz : '') + (neu ? ' neu' : '') + (ende && t.platz === 1 && t.gesamt > 0 ? ' sieger' : '');
+    z.className = 'zeile' + (t.platz <= 3 && t.gesamt > 0 ? ' p' + t.platz : '') + (neu ? ' neu' : '') + (ende && t.platz === 1 && t.gesamt > 0 ? ' sieger' : '') + (t.platz === letztePlatzNr && t.platz > 3 ? ' letzter' : '');
     if (hoehe) { z.style.height = hoehe + 'px'; z.style.fontSize = Math.round(hoehe * 0.56) + 'px'; }
     [['platz', t.platz + '.'], ['name', t.name], ['punkte', t.gesamt]].forEach(function (s) {
       var e = document.createElement('span'); e.className = s[0]; e.textContent = s[1]; z.appendChild(e);
@@ -35,6 +35,7 @@
     wuerfeln(v && v.beendet ? 0 : zu || (daten.springen && l.length) ? 3 : 0, zu);
     if (zu) { $('seite').textContent = ''; seiten = 1; return; }
     $('leer').textContent = v ? 'Gleich geht es los – noch keine Teilnehmer.' : 'Zurzeit läuft keine Knobelrunde.';
+    letztenBestimmen(l);
     box.innerHTML = ''; $('seite').textContent = '';
     seiten = 1;
     if (klein) { l.forEach(function (t) { box.appendChild(zeile(t, 0, neue[t.nr], ende)); }); letzter(l, box, true); return; }
@@ -60,13 +61,14 @@
   }
 
   /* ---------- Letzter Platz: rot, und ein lachendes Männchen läuft durch die Zeile ---------- */
-  var mann = null;
+  var mann = null, letztePlatzNr = 0;
+  // Erst wenn die erste Runde durch ist und es einen Unterschied gibt, steht ein Letzter fest
+  function letztenBestimmen(l) {
+    var u = l[l.length - 1], r = daten.runden, v = daten.veranstaltung;
+    letztePlatzNr = u && u.gesamt < l[0].gesamt && (!r || r.offen !== 1 || v.beendet) ? u.platz : 0;
+  }
   function letzter(l, box, zuSehen) {
-    var u = l[l.length - 1];
-    if (!u || u.gesamt === l[0].gesamt) return; // noch kein Unterschied, also auch kein Letzter
-    var ab = l.filter(function (t) { return t.platz === u.platz; }).length;
-    if (!zuSehen) return;
-    for (var i = 0; i < ab && box.children.length - 1 - i >= 0; i++) if (u.platz > 3) box.children[box.children.length - 1 - i].className += ' letzter';
+    if (!zuSehen || !letztePlatzNr) return;
     if (!mann) {
       mann = document.createElement('div'); mann.className = 'mann';
       mann.innerHTML = '<svg viewBox="0 0 60 64"><g class="koerper">' +
