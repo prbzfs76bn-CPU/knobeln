@@ -5,9 +5,11 @@
  * Einmalig: „einrichten“ ausführen, Zugriff erlauben, dann Bereitstellen → Web-App (Ausführen als: Ich, Zugriff: Jeder).
  *
  * So bleibt keine Stimme liegen, auch wenn viele gleichzeitig abstimmen:
- *   1. Jede Stimme wird sofort als neue Zeile angehängt (das kann Google gleichzeitig).
- *   2. Danach zählt immer genau einer alle neuen Zeilen in ihrer Reihenfolge – daher gibt es keine doppelten
- *      Stimmen, Teilnehmernummern oder Gewinne, und die 100. Stimme ist eindeutig.
+ *   1. Jede Stimme wird in ein eigenes Fach im Zwischenspeicher gelegt.
+ *   2. Immer genau einer leert alle Fächer, zählt in der Reihenfolge der Uhrzeit und schreibt alles in einem Rutsch
+ *      in die Tabelle – daher keine doppelten Stimmen, Nummern oder Gewinne, und die 100. Stimme ist eindeutig.
+ *   3. Erst wenn die Stimme in der Tabelle steht, bekommt das Handy die Bestätigung; sonst versucht es das Handy erneut.
+ *   (appendRow ist dafür ungeeignet: Bei gleichzeitigen Aufrufen überschreiben sich die Zeilen.)
  * Es läuft kein Zeitgeber: Runden enden nach der Uhr des Servers, sobald irgendein Gerät nachfragt.
  */
 const KNOBEL_URL = 'https://script.google.com/macros/s/AKfycbwKhwQLRblEsWXlJBngJ9BC2vZSwaxFSw9P7vqGlI9HzWg8Er37_oIXekFxRBp4Uhbq/exec';
@@ -57,7 +59,7 @@ function vorbereiten_() {
 function mitSperre_(fn, ms) {
   const l = LockService.getScriptLock();
   if (!l.tryLock(ms || 25000)) throw fehler_(503, 'Gerade sehr viel los. Bitte noch einmal versuchen.');
-  try { _meta = null; const r = fn(); if (_ss) SpreadsheetApp.flush(); return r; } finally { l.releaseLock(); }
+  try { _meta = null; _ergebnis = null; const r = fn(); if (_ss) SpreadsheetApp.flush(); return r; } finally { l.releaseLock(); }
 }
 function anhaengen_(k, zeilen) {
   if (!zeilen.length) return;
@@ -80,7 +82,7 @@ const STANDARD = { dauer: 60, auto: true, stichDauer: 5, siegDauer: 30, gewinnDa
   kreis: 'alle', ausschluss: true, zaehlung: 'gesamt', nameZeigen: true, animation: true, sound: true, abholung: 'Bitte melde dich beim DJ.' };
 const leereRunde_ = (nr) => ({ id: 0, nr, phase: 'bereit', start: 0, ende: 0, rest: 0, v: { 80: 0, 90: 0, '00': 0 }, nrs: [], stich: null, sieger: null, siegAb: 0, siegBis: 0 });
 function neuerZustand_(id, key, name, datum) {
-  return { id, key, name, datum, erstellt: Date.now(), cfg: Object.assign({}, STANDARD), teiln: 0, ges: 0, z: 1, rid: 0, r: leereRunde_(1), hist: [], preise: [], gew: [], shows: [], gesperrt: [], erledigt: {}, pid: 0, demo: 0 };
+  return { id, key, name, datum, erstellt: Date.now(), cfg: Object.assign({}, STANDARD), teiln: 0, ges: 0, rid: 0, r: leereRunde_(1), hist: [], preise: [], gew: [], shows: [], gesperrt: [], erledigt: {}, pid: 0, demo: 0 };
 }
 function testZustand_() {
   const s = neuerZustand_('T', 'T' + Date.now().toString(36), 'Testmodus', '');
@@ -146,39 +148,51 @@ function geraete_(s) {
 }
 function geraeteMerken_(s, g) { const t = JSON.stringify(g); if (t.length < 90000) cache_().put('G_' + s.key, t, 21600); else cache_().remove('G_' + s.key); }
 function arbeiten_(s, immer) {
-  const jetzt = Date.now(), davor = JSON.stringify([s.r.id, s.r.phase, s.z]);
+  const davor = JSON.stringify([s.r.id, s.r.phase, s.ges]);
   zaehlen_(s);
-  weiter_(s, jetzt);
-  if (immer || davor !== JSON.stringify([s.r.id, s.r.phase, s.z])) speichern_(s);
+  weiter_(s, Date.now());
+  if (immer || davor !== JSON.stringify([s.r.id, s.r.phase, s.ges])) speichern_(s);
+  fertig_();
 }
-function zaehlen_(s) {
-  const k = istTest_(s) ? 'tstimmen' : 'stimmen', sh = blatt_(k), letzte = sh.getLastRow();
-  if (letzte <= s.z) return;
-  const w = sh.getRange(s.z + 1, 1, letzte - s.z, 6).getValues().map((z) => z.map(String));
-  const g = geraete_(s), neu = [], neuT = [], erg = {}, schon = {};
+// Eingang: feste Zahl von Fächern, jedes hält höchstens eine Stimme
+const FAECHER = Array.from({ length: 200 }, (x, i) => 'I_' + i);
+let _ergebnis = null; // Bestätigungen gehen erst hinaus, wenn der Stand gespeichert ist
+function eingang_() {
+  const o = cache_().getAll(FAECHER), faecher = Object.keys(o);
+  return { faecher, stimmen: faecher.map((k) => JSON.parse(o[k])).sort((a, b) => a.t - b.t) };
+}
+function fertig_() {
+  if (!_ergebnis) return;
+  SpreadsheetApp.flush();
+  const { erg, faecher } = _ergebnis, ks = Object.keys(erg);
+  _ergebnis = null;
+  for (let i = 0; i < ks.length; i += 200) { const o = {}; ks.slice(i, i + 200).forEach((x) => { o[x] = JSON.stringify(erg[x]); }); cache_().putAll(o, 21600); }
+  if (faecher.length) cache_().removeAll(faecher);
+}
+function zaehlen_(s, test) {
+  const e = test ? { faecher: [], stimmen: test } : eingang_();
+  if (!e.stimmen.length) return;
+  const g = geraete_(s), zeilen = [], neuT = [], erg = {}, schon = {};
   let max = s.teiln; Object.keys(g).forEach((x) => { max = Math.max(max, g[x][0]); }); s.teiln = max;
   s.r.nrs.forEach((n) => { schon[n] = 1; });
-  w.forEach((z) => {
-    const [zeit, key, runde, geraet] = z, wahl = z[4].slice(1), name = z[5].slice(2), t = Number(zeit), r = s.r; // „j80“, „n:Name“: so macht Google daraus keine Zahl
-    if (key !== s.key) { neu.push(['', 'andere Veranstaltung']); return; }
-    const da = g[geraet], ek = 'E_' + s.key + '_' + runde + '_' + geraet;
-    if (da && schon[da[0]] && Number(runde) === r.id) { neu.push([da[0], 'doppelt']); return; }
-    if (r.phase !== 'laeuft' || Number(runde) !== r.id || t > r.ende || (r.stich && r.stich.indexOf(wahl) < 0)) { neu.push([da ? da[0] : '', 'zu spät']); erg[ek] = JSON.stringify({ spaet: true }); return; }
+  e.stimmen.forEach(({ t, key, r: runde, g: geraet, w: wahl, n: name }) => {
+    const r = s.r, ek = 'E_' + key + '_' + runde + '_' + geraet, da = g[geraet];
+    if (erg[ek]) return; // lag zweimal im Eingang
+    if (key === s.key && da && runde === r.id && schon[da[0]]) { if (!cache_().get(ek)) erg[ek] = { nr: da[0], wahl: '' }; return; }
+    if (key !== s.key || r.phase !== 'laeuft' || runde !== r.id || t > r.ende || (r.stich && r.stich.indexOf(wahl) < 0)) { erg[ek] = { spaet: true }; return; }
     let nr = da && da[0];
     if (!nr) { nr = ++s.teiln; g[geraet] = [nr, name]; neuT.push([s.key, nr, geraet, name, t]); } else if (name && !da[1]) { da[1] = name; namenAendern_(s, nr, name); }
     r.v[wahl]++; r.nrs.push(nr); schon[nr] = 1; s.ges++;
-    neu.push([nr, 'gezählt ' + s.ges]);
-    erg[ek] = JSON.stringify({ nr, wahl });
+    zeilen.push([t, key, runde, geraet, 'j' + wahl, name ? 'n:' + name : '', nr, 'gezählt ' + s.ges]);
+    if (!test) erg[ek] = { nr, wahl };
     schwellen_(s, nr, g);
   });
   if (neuT.length) cache_().remove('G_' + s.key);
   anhaengen_(istTest_(s) ? 'tteilnehmer' : 'teilnehmer', neuT);
-  sh.getRange(s.z + 1, 7, neu.length, 2).setNumberFormat('@').setValues(neu.map((x) => x.map(String)));
-  s.z = letzte;
+  anhaengen_(istTest_(s) ? 'tstimmen' : 'stimmen', zeilen);
   SpreadsheetApp.flush();
   geraeteMerken_(s, g);
-  const ks = Object.keys(erg);
-  for (let i = 0; i < ks.length; i += 200) { const o = {}; ks.slice(i, i + 200).forEach((x) => { o[x] = erg[x]; }); cache_().putAll(o, 21600); }
+  _ergebnis = { erg, faecher: e.faecher };
 }
 function namenAendern_(s, nr, name) {
   const k = istTest_(s) ? 'tteilnehmer' : 'teilnehmer', x = zeilen_(k).find((y) => y.z[0] === s.key && Number(y.z[1]) === nr);
@@ -292,11 +306,8 @@ function nurTest_(s) { if (!istTest_(s)) throw fehler_(409, 'Das geht nur im Tes
 function runde_(s, ...phasen) { if (phasen.indexOf(s.r.phase) < 0) throw fehler_(409, 'Das passt gerade nicht zum Stand der Abstimmung. Bitte noch einmal schauen.'); }
 function preis_(s, id) { const p = s.preise.find((x) => x.id === Number(id)); if (!p) throw fehler_(404, 'Diesen Gewinn gibt es nicht mehr.'); return p; }
 function gewinner_(s, id) { const g = s.gew.find((x) => x.id === Number(id)); if (!g) throw fehler_(404, 'Diesen Gewinner gibt es nicht mehr.'); return g; }
-// Löscht Stimmen und Teilnehmer eines Schlüssels; der Zeiger der laufenden Veranstaltung rutscht mit
-function spurenLoeschen_(key, laufend) {
-  const st = zeilen_('stimmen').filter((x) => x.z[1] === key).map((x) => x.zeile);
-  loeschen_('stimmen', st);
-  if (laufend) laufend.z -= st.filter((n) => n <= laufend.z).length;
+function spurenLoeschen_(key) {
+  loeschen_('stimmen', zeilen_('stimmen').filter((x) => x.z[1] === key).map((x) => x.zeile));
   loeschen_('teilnehmer', zeilen_('teilnehmer').filter((x) => x.z[0] === key).map((x) => x.zeile));
 }
 function testLeeren_() {
@@ -393,8 +404,8 @@ const AKTION = {
     if (istTest_(s)) throw fehler_(409, 'Im Testmodus bitte „Testdaten löschen“ benutzen.');
     sichern_(s, 'vor Zurücksetzen der Veranstaltung');
     const alt = s.key, n = neuerZustand_(s.id, 'V' + s.id + '.' + (Number(alt.split('.')[1]) + 1), s.name, s.datum);
-    n.cfg = s.cfg; n.preise = s.preise.map((p) => Object.assign(p, { weg: 0 })); n.pid = s.pid; n.z = s.z;
-    spurenLoeschen_(alt, n);
+    n.cfg = s.cfg; n.preise = s.preise.map((p) => Object.assign(p, { weg: 0 })); n.pid = s.pid;
+    spurenLoeschen_(alt);
     Object.keys(s).forEach((k) => { delete s[k]; }); Object.assign(s, n);
   },
 
@@ -407,8 +418,8 @@ const AKTION = {
     const erlaubt = s.r.stich || WAHL, g = [zufall_(60) + 20, zufall_(60) + 20, zufall_(60) + 20], topf = [];
     erlaubt.forEach((w, i) => { for (let j = 0; j < g[i]; j++) topf.push(w); });
     const wahl = WAHL.indexOf(b.wahl) >= 0 ? b.wahl : null;
-    for (let i = 0; i < n; i++) z.push([jetzt, s.key, s.r.id, 'test' + Utilities.getUuid().replace(/-/g, ''), 'j' + (wahl || topf[zufall_(topf.length)]), s.cfg.namen ? 'n:Testgast ' + (s.teiln + i + 1) : '']);
-    anhaengen_('tstimmen', z); SpreadsheetApp.flush(); zaehlen_(s);
+    for (let i = 0; i < n; i++) z.push({ t: jetzt, key: s.key, r: s.r.id, g: 'test' + Utilities.getUuid().replace(/-/g, ''), w: wahl || topf[zufall_(topf.length)], n: s.cfg.namen ? 'Testgast ' + (s.teiln + i + 1) : '' });
+    zaehlen_(s, z);
   },
   testGewinner(s, b) {
     nurTest_(s);
@@ -443,13 +454,14 @@ const OFFEN = {
     const schon = lesen(); if (schon) return schon;
     if (b.key !== p.key || rid !== p.r.id || p.r.phase !== 'laeuft' || jetzt > p.r.ende) throw fehler_(410, p.r.phase === 'pause' ? 'Die Abstimmung macht gerade Pause.' : 'Diese Runde ist schon vorbei.');
     if (p.r.stich && p.r.stich.indexOf(b.w) < 0) throw fehler_(400, 'In der Stichwahl stehen nur zwei Jahrzehnte zur Wahl.');
-    let name = ''; if (p.cfg.namen) name = text_(b.n, 'Name', 30, true);
-    ss_().getSheetByName(BLATT[p.test ? 'tstimmen' : 'stimmen'][0]).appendRow([String(jetzt), p.key, String(rid), b.g, 'j' + b.w, name ? 'n:' + name : '']);
-    SpreadsheetApp.flush();
-    try { mitSperre_(() => { if (!cache_().get(ek)) arbeiten_(laden_(aktuelleId_()), false); }); } catch (e) { if (!e.status) throw e; return { wartet: true, wahl: b.w }; } // liegt sicher in der Tabelle, wird gleich gezählt
-    const d = lesen(); if (d) return d;
-    const s = laden_(aktuelleId_()), t = geraete_(s)[b.g]; // schon früher abgestimmt
-    return { nr: t ? t[0] : 0, wahl: '' };
+    const ich = JSON.stringify({ t: jetzt, key: p.key, r: rid, g: b.g, w: b.w, n: p.cfg.namen ? text_(b.n, 'Name', 30, true) : '' });
+    let fach = '';
+    for (let i = 0; i < 24; i++) {
+      if (!fach || cache_().get(fach) !== ich) { const d = lesen(); if (d) return d; for (let j = 0; j < 6; j++) { fach = FAECHER[zufall_(FAECHER.length)]; if (!cache_().get(fach)) break; } cache_().put(fach, ich, 60); }
+      try { mitSperre_(() => { if (!cache_().get(ek)) arbeiten_(laden_(aktuelleId_()), false); }, 800); } catch (e) { if (e.status !== 503) throw e; }
+      const d = lesen(); if (d) return d;
+    }
+    throw fehler_(503, 'Gerade sehr viel los. Bitte noch einmal versuchen.');
   },
 };
 const GESCHUETZT = {
@@ -474,7 +486,7 @@ const RAHMEN = {
     if (m.modus !== ziel) {
       const s = laden_(aktuelleId_()); zaehlen_(s); weiter_(s, Date.now());
       if (s.r.phase === 'laeuft') AKTION.pausieren(s); // die Restzeit bleibt stehen, bis zurückgeschaltet wird
-      s.demo = 0; speichern_(s); m.modus = ziel; metaSetzen_(m);
+      s.demo = 0; speichern_(s); fertig_(); m.modus = ziel; metaSetzen_(m);
     }
     speichern_(laden_(aktuelleId_()));
   },
@@ -497,9 +509,9 @@ const RAHMEN = {
   freigeben: (b) => {
     const m = meta_(), id = String(b.id), x = standZeile_(id); if (id === 'T') throw fehler_(400, 'Das ist der Testmodus.');
     if (m.aktiv !== id) {
-      const alt = laden_(m.aktiv); zaehlen_(alt); weiter_(alt, Date.now()); if (alt.r.phase === 'laeuft') AKTION.pausieren(alt); speichern_(alt);
+      const alt = laden_(m.aktiv); zaehlen_(alt); weiter_(alt, Date.now()); if (alt.r.phase === 'laeuft') AKTION.pausieren(alt); speichern_(alt); fertig_();
       blatt_('stand').getRange(standZeile_(m.aktiv).zeile, 2).setValue('neu');
-      const s = laden_(id); s.z = blatt_('stimmen').getLastRow();
+      const s = laden_(id);
       m.aktiv = id; metaSetzen_(m); blatt_('stand').getRange(x.zeile, 2).setValue('aktiv'); speichern_(s);
     }
     RAHMEN.modus({ test: false });
@@ -507,9 +519,9 @@ const RAHMEN = {
   archivieren: (b) => { const id = String(b.id); if (id === meta_().aktiv || id === 'T') throw fehler_(409, 'Die freigegebene Veranstaltung kann nicht ins Archiv. Bitte zuerst eine andere freigeben.'); blatt_('stand').getRange(standZeile_(id).zeile, 2).setValue(b.ja ? 'archiv' : 'neu'); },
   veranstaltungLoeschen: (b) => {
     const id = String(b.id), m = meta_(); if (id === m.aktiv || id === 'T') throw fehler_(409, 'Die freigegebene Veranstaltung kann nicht gelöscht werden.');
-    const x = standZeile_(id), s = JSON.parse(x.z.slice(3).join('')), a = laden_(m.aktiv);
+    const x = standZeile_(id), s = JSON.parse(x.z.slice(3).join(''));
     sichern_(s, 'vor Löschen der Veranstaltung');
-    cache_().remove('S_' + id); loeschen_('stand', [x.zeile]); spurenLoeschen_(s.key, a); speichern_(a);
+    cache_().remove('S_' + id); loeschen_('stand', [x.zeile]); spurenLoeschen_(s.key);
   },
 };
 
@@ -528,8 +540,8 @@ function bearbeite_(r) {
       const letzte = s.r.id, phase = s.r.phase;
       zaehlen_(s); weiter_(s, Date.now());
       let extra;
-      try { extra = AKTION[weg](s, b); } catch (e) { if (s.r.id !== letzte || s.r.phase !== phase) speichern_(s); throw e; }
-      speichern_(s);
+      try { extra = AKTION[weg](s, b); } catch (e) { if (s.r.id !== letzte || s.r.phase !== phase || _ergebnis) speichern_(s); fertig_(); throw e; }
+      speichern_(s); fertig_();
       return Object.assign({ stand: verwaltung_(s) }, extra || {});
     });
   }
