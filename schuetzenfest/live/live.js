@@ -35,7 +35,7 @@ function uhr(t) {
   const r = p.r, u = $('uhr'); let titel = 'Runde ' + r.nr, text = '', klasse = 'wort', teil = 0;
   if (r.phase === 'laeuft') { const rest = Math.max(0, r.ende - t); titel = r.stich ? 'Stichwahl – noch' : 'Runde ' + r.nr + ' – noch'; text = ZR.zeit(rest); klasse = text.length > 5 ? 'lang' : rest <= 30000 && rest > 0 ? 'knapp' : ''; teil = rest / Math.max(1, r.ende - r.start); if (!rest) { text = 'Auszählung'; klasse = 'wort'; } }
   else if (r.phase === 'pause') { titel = 'Pause – noch'; text = ZR.zeit(r.rest); klasse = text.length > 5 ? 'lang' : ''; }
-  else if (r.phase === 'gleichstand') { titel = 'Das gibt’s doch nicht'; text = 'Gleichstand!'; klasse = 'wort eng'; }
+  else if (r.phase === 'gleichstand') { titel = 'Runde ' + r.nr; text = 'Gleichstand!'; klasse = 'wort eng'; }
   else if (r.phase === 'sieg') text = 'Gleich weiter';
   else text = 'Gleich geht’s los';
   $('uhrtitel').textContent = titel; if (u.textContent !== text) u.textContent = text; u.className = klasse;

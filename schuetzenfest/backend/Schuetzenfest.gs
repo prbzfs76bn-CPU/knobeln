@@ -107,14 +107,14 @@ function laden_(id) {
 }
 function speichern_(s) {
   const c = cache_(), t = JSON.stringify(s), x = standZeile_(s.id), sh = blatt_('stand');
-  c.removeAll(['S_' + s.id, 'PUB']);
+  c.remove('S_' + s.id);
   const teile = teilen_(t), b = Math.max(teile.length, x.z.length - 3);
   while (teile.length < b) teile.push('');
   if (b + 3 > sh.getMaxColumns()) sh.insertColumnsAfter(sh.getMaxColumns(), b + 3 - sh.getMaxColumns());
   sh.getRange(x.zeile, 3, 1, b + 1).setNumberFormat('@').setValues([[s.name].concat(teile)]);
   SpreadsheetApp.flush();
   if (t.length < 90000) c.put('S_' + s.id, t, 21600);
-  if (s.id === aktuelleId_()) c.put('PUB', JSON.stringify(oeffentlich_(s)), 21600);
+  if (s.id === aktuelleId_()) pubMerken_(oeffentlich_(s));
 }
 
 /* ================= Öffentliche Ansicht (ohne Codes, Geräte und Listen) ================= */
@@ -130,11 +130,13 @@ function oeffentlich_(s) {
     demo: s.demo > jetzt ? s.demo : 0, takt: Math.min(25, 8 + Math.floor(r.nrs.length / 18)) };
 }
 function faellig_(p, jetzt) { return (p.r.phase === 'laeuft' && jetzt >= p.r.ende + KARENZ) || (p.r.phase === 'sieg' && jetzt >= p.r.siegBis); }
+// PUB wird alle 10 Minuten aufgefrischt; bis dahin (und wenn gerade jemand speichert) gilt die Zweitkopie – so wartet niemand
+function pubMerken_(p) { const t = JSON.stringify(p); cache_().put('PUB2', t, 21600); cache_().put('PUB', t, 600); }
 function pub_() {
-  const c = cache_().get('PUB');
-  let p = c && JSON.parse(c);
-  if (!p || faellig_(p, Date.now())) {
-    try { p = mitSperre_(() => { const s = laden_(aktuelleId_()); arbeiten_(s, true); return oeffentlich_(s); }, p ? 300 : 20000); } catch (e) { if (!p || !e.status) throw e; }
+  const o = cache_().getAll(['PUB', 'PUB2']), t = o.PUB || o.PUB2;
+  let p = t && JSON.parse(t);
+  if (!o.PUB || faellig_(p, Date.now())) {
+    try { p = mitSperre_(() => { const s = laden_(aktuelleId_()); arbeiten_(s, true); return oeffentlich_(s); }, p ? 200 : 20000); } catch (e) { if (!p || !e.status) throw e; }
   }
   return p;
 }
