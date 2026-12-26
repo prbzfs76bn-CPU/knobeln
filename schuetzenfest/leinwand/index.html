@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ZEITREISE – Leinwand</title><link rel="icon" href="../bild/icon.png"><link rel="stylesheet" href="../gemeinsam.css?v=9"><link rel="stylesheet" href="leinwand.css?v=9"></head>
+<body><div id="buehne">
+<section id="abstimmung" class="szene">
+  <img class="grund" src="../bild/live.jpg" alt="">
+  <div class="strahler"><i></i><i></i><i></i><i></i></div>
+  <header><img class="logo" src="../bild/logo-zeitreise.png" alt="Schützenverein Concordia Husen-Nettelstedt"><div><h1><img src="../bild/zeitreise.webp" alt="ZEITREISE"></h1><h2>Die Musikbörse</h2></div></header>
+  <div id="saeulen"></div>
+  <aside>
+    <div class="uhrfeld"><p id="uhrtitel">Noch</p><p id="uhr">–:––</p><div id="lauf"><i></i></div></div>
+    <div class="qr"><img src="../bild/qr.svg" alt="QR-Code zur Abstimmung"></div>
+    <p class="aufruf"><b>Scannen &amp; Voten</b><span>Deine Stimme zählt!</span></p>
+    <div id="spielt" hidden><span>Jetzt läuft</span><img alt=""></div>
+    <div class="zahlen"><div id="kStimmen"><b id="stimmen">0</b><span>Stimmen</span></div><div><b id="fuehrt">–</b><span id="fuehrtT">Aktuell vorn</span></div></div>
+    <p id="naechste" hidden></p>
+  </aside>
+</section>
+<section id="sieg" class="szene" hidden>
+  <img class="grund" id="siegGrund" alt=""><div class="strahler stark"><i></i><i></i><i></i><i></i><i></i><i></i></div><img class="kugel" src="../bild/kugel.webp" alt=""><div class="punkte"></div>
+  <div class="siegtext"><p class="s1">Die</p><img id="siegMarke" alt=""><p class="s2">haben gewonnen!</p><p class="s3" id="siegProzent"></p></div>
+  <p class="danach" id="siegDanach"></p>
+</section>
+<section id="gewinn" class="szene" hidden>
+  <div class="sonne"></div><div class="strahler stark"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="punkte"></div><img class="kugel" src="../bild/kugel.webp" alt="">
+  <div class="pegel" aria-hidden="true"></div>
+  <div id="gInhalt"></div>
+</section>
+<canvas id="effekte" hidden></canvas>
+<img class="qrklein" id="qrklein" src="../bild/qr.svg" alt="" hidden>
+<p id="stoerung" hidden>Verbindung unterbrochen – wird automatisch wiederhergestellt …</p>
+<div id="regie"><button id="vollbild" type="button">Vollbild &amp; Ton</button><button id="rTimer" type="button" hidden>Timer zurücksetzen</button><button id="rNeu" type="button" hidden>Neue Abstimmung</button><p id="rText" role="status"></p></div>
+</div>
+<script src="../config.js?v=9"></script><script src="../gemeinsam.js?v=9"></script><script src="leinwand.js?v=9"></script></body></html>

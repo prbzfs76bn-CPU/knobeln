@@ -117,7 +117,6 @@ aside::before{content:"";position:absolute;inset:-.7rem;border-radius:3.5rem;pad
 
 #effekte{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
 .qrklein{position:absolute;right:2.4rem;bottom:2.4rem;width:21rem;background:#fff;border-radius:1.4rem;z-index:6}
-#testband{position:absolute;left:72rem;bottom:0;transform:translateX(-50%);z-index:9;background:repeating-linear-gradient(-45deg,#ffd23e 0 2rem,#ffb800 2rem 4rem);color:#1a0730;font:800 2.6rem/1 Unbounded;text-transform:uppercase;padding:.9rem 5rem .9rem;border-radius:1.6rem 1.6rem 0 0}
 #stoerung{position:absolute;left:3rem;bottom:1.6rem;z-index:9;background:#b3261e;font-weight:800;font-size:2.4rem;padding:.8rem 2rem;border-radius:1rem}
 /* Knöpfe für die Regie: nur bei Mausbewegung; Timer und neue Abstimmung nur auf angemeldeten Geräten */
 #regie{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:10;display:flex;flex-direction:column;gap:2rem;align-items:stretch;opacity:0;pointer-events:none;transition:opacity .3s}

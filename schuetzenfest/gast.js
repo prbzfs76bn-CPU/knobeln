@@ -6,7 +6,7 @@ const speicher = { lesen(k) { try { return localStorage.getItem(k); } catch { re
 const cookie = (/(?:^|; )zr_g=(g[a-z0-9]{19,39})/.exec(document.cookie) || [])[1];
 let geraet = speicher.lesen('zr-g') || cookie; const bekannt = !!geraet;
 if (!geraet) { const b = new Uint8Array(15); (window.crypto || window.msCrypto).getRandomValues(b); geraet = 'g' + Array.from(b, (x) => ('0' + x.toString(16)).slice(-2)).join(''); }
-speicher.schreiben('zr-g', geraet); document.cookie = 'zr_g=' + geraet + ';max-age=34560000;path=/schuetzenfest;samesite=lax' + (location.protocol === 'https:' ? ';secure' : '');
+speicher.schreiben('zr-g', geraet); document.cookie = 'zr_g=' + geraet + ';max-age=34560000;path=/;samesite=lax' + (location.protocol === 'https:' ? ';secure' : '');
 
 let p = null, ich = null, sendet = null, gefragt = '', gefeiert = new Set();
 const fx = ZR.Effekte($('effekte'));
@@ -67,7 +67,7 @@ function gewinne(l, abholung) {
 function zeichnen() {
   if (!p || !ich) return;
   const r = p.r, an = r.phase === 'laeuft', dabei = ich.dabei && ich.runde === r.id, wahl = an && !dabei;
-  document.body.classList.toggle('ruhig', !p.cfg.animation); $('testband').hidden = !p.test;
+  document.body.classList.toggle('ruhig', !p.cfg.animation);
   $('frage').hidden = !wahl; $('frage').textContent = r.stich ? 'Stichwahl! Wer gewinnt?' : 'Welches Jahrzehnt ist deins?';
   $('namefeld').hidden = !wahl || !p.cfg.namen; $('karten').hidden = !wahl;
   document.body.classList.toggle('karten-aus', !!sendet);

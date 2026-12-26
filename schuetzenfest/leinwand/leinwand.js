@@ -17,8 +17,6 @@ function laufen(o, ziel) {
   clearInterval(o.t); if (o.ist === ziel) { o.zahl.textContent = ziel; return; }
   o.t = setInterval(() => { o.ist += Math.sign(ziel - o.ist) * Math.max(1, Math.round(Math.abs(ziel - o.ist) / 6)); o.zahl.textContent = o.ist; if (o.ist === ziel) clearInterval(o.t); }, 45);
 }
-// Vorführung: ruhig wechselnde Fantasiewerte, auf allen Bildschirmen gleich
-function vorfuehrung() { const t = Math.floor(ZR.jetzt() / 1300), v = {}; W.forEach((w, i) => { v[w] = Math.round(60 + 42 * Math.sin(t * 0.21 + i * 2.1) + 18 * Math.sin(t * 0.77 + i * 1.3)); }); return v; }
 function saeulen(v, stich) {
   const proz = ZR.prozente(v, stich || W), hoch = Math.max(50, ...W.map((w) => proz[w])), n = W.reduce((a, w) => a + v[w], 0), vorn = ZR.vorn(v);
   W.forEach((w) => {
@@ -92,15 +90,15 @@ function takt() {
   const t = ZR.jetzt(), x = p.shows.find((y) => y.ab <= t && y.bis > t), r = p.r;
   if (x) gewinnZeigen(x, t);
   else if (r.phase === 'sieg' && r.sieger && t >= r.siegAb && t < r.siegBis) siegZeigen(t);
-  else { schluessel = ''; zeige('abstimmung'); if (p.demo > t) { const k = Math.floor(t / 1300); if (takt.d !== k) { takt.d = k; saeulen(vorfuehrung(), null); } } uhr(t); }
+  else { schluessel = ''; zeige('abstimmung'); uhr(t); }
 }
 setInterval(takt, 90);
 W.forEach((w) => { new Image().src = '../bild/sieg-' + w + '.jpg'; });
 
 const nachsehen = ZR.wache(() => { const t = ZR.jetzt(), r = p.r; return r.phase === 'laeuft' && r.ende - t < 4000 && r.ende - t > -8000 ? 900 : 1800; }, (n) => {
   if (p && (n.key !== p.key || n.r.id !== p.r.id)) letzteStimmen = null;
-  p = n; document.body.classList.toggle('ruhig', !n.cfg.animation); $('testband').hidden = !n.test; $('stoerung').hidden = true;
-  if (!(n.demo > ZR.jetzt())) saeulen(n.r.v, n.r.stich);
+  p = n; document.body.classList.toggle('ruhig', !n.cfg.animation); $('stoerung').hidden = true;
+  saeulen(n.r.v, n.r.stich);
   const sp = n.musik; $('spielt').hidden = !sp; if (sp) { const i = $('spielt').querySelector('img'); i.src = '../bild/marke-' + sp + '.webp'; i.alt = MARKE[sp]; }
   regie();
   const z = $('naechste'); z.hidden = !n.naechste; z.textContent = n.naechste === 1 ? 'Die nächste Stimme löst eine Verlosung aus!' : 'Noch ' + n.naechste + ' Stimmen bis zur nächsten Verlosung!';
@@ -120,7 +118,7 @@ function voll() {
   wach(); document.body.classList.remove('maus');
 }
 // Regie auf der Leinwand: nur wenn dieses Gerät in der Verwaltung angemeldet ist
-const zugang = () => { try { return localStorage.getItem('knobel-token') || ''; } catch { return ''; } };
+const zugang = () => { try { return localStorage.getItem('zr-token') || ''; } catch { return ''; } };
 let sicher = 0;
 function regie() {
   const da = !!zugang(), ph = p.r.phase; $('rNeu').hidden = !da || ph === 'gleichstand'; $('rTimer').hidden = !da || !['laeuft', 'pause'].includes(ph);
