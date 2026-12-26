@@ -129,7 +129,7 @@ function zeichnen() {
   app.replaceChildren(el('header', {}, el('div', { class: 'oben' },
     el('div', {}, el('h1', { id: 'vname' }, v ? v.name : 'Knobeln'), el('p', { id: 'vdatum' }, v ? tag(v.datum) : 'Keine laufende Veranstaltung')),
     el('button', { type: 'button', onclick: (e) => tun(e.currentTarget, async () => { knobel.token(''); await start(); }) }, 'Abmelden')),
-  el('nav', {}, reiter('ergebnisse', 'Ergebnisse'), reiter('veranstaltung', 'Veranstaltungen'), reiter('einstellungen', 'Einstellungen'))), inhalt);
+  el('nav', {}, reiter('ergebnisse', 'Ergebnisse'), reiter('veranstaltung', 'Veranstaltungen'), reiter('einstellungen', 'Einstellungen'), el('button', { type: 'button', onclick: () => { location.href = 'schuetzenfest/verwaltung/'; } }, 'Schützenfest'))), inhalt);
   if (ansicht === 'ergebnisse') ergebnisse(); else if (ansicht === 'veranstaltung') veranstaltungen(); else einstellungen();
 }
 

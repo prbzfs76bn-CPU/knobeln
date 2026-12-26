@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#12021f">
+<title>ZEITREISE – Die Musikbörse</title><meta name="description" content="80er, 90er oder 2000er? Stimm ab, welche Musik auf dem Schützenfest läuft.">
+<link rel="icon" href="../icon-192.png"><link rel="preload" as="image" href="bild/zeitreise.webp"><link rel="stylesheet" href="gemeinsam.css?v=1"><link rel="stylesheet" href="gast.css?v=1"></head>
+<body>
+<p id="testband" hidden>Testmodus – zählt nicht</p>
+<header><img class="logo" src="bild/logo.png" alt="Schützenverein Concordia Husen-Nettelstedt"><h1><img src="bild/zeitreise.webp" alt="ZEITREISE"><span>Die Musikbörse</span></h1></header>
+<main>
+  <div id="gewinne"></div>
+  <section id="uhrfeld"><p id="lage">Einen Moment …</p><p id="uhr" role="timer"></p></section>
+  <h2 id="frage" hidden></h2>
+  <label id="namefeld" hidden>Dein Name <small>(freiwillig)</small><input id="name" maxlength="30" autocomplete="nickname" enterkeyhint="done"></label>
+  <section id="karten"></section>
+  <section id="ergebnis" hidden></section>
+  <section id="nummer" hidden><p>Deine Teilnehmernummer</p><b></b><small>Gilt den ganzen Abend. Mit ihr nimmst du an den Verlosungen teil.</small></section>
+  <p id="meldung" role="status" aria-live="polite"></p>
+</main>
+<footer><details><summary>Was wird gespeichert?</summary><p>Eine zufällige Gerätekennung, deine Teilnehmernummer und deine Stimmen – damit jeder nur einmal je Runde abstimmt und Gewinne ankommen. Einen Namen speichern wir nur, wenn du ihn einträgst.</p></details><p>Schützenverein Concordia Husen-Nettelstedt e.V.</p></footer>
+<div id="danke" hidden role="dialog" aria-modal="true"><div><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52"/><path d="M36 62l17 17 32-37"/></svg><p class="d1">Deine Stimme zählt!</p><img alt=""><p class="d2"></p><button type="button">Weiter</button></div></div>
+<canvas id="effekte" hidden></canvas>
+<script src="config.js?v=1"></script><script src="gemeinsam.js?v=1"></script><script src="gast.js?v=1"></script></body></html>

@@ -1,0 +1,8 @@
+@font-face{font-family:Unbounded;src:url(schrift/unbounded.woff2) format("woff2");font-weight:200 900;font-display:swap}
+@font-face{font-family:Barlow;src:url(schrift/barlow-600.woff2) format("woff2");font-weight:400 600;font-display:swap}
+@font-face{font-family:Barlow;src:url(schrift/barlow-800.woff2) format("woff2");font-weight:700 900;font-display:swap}
+:root{--pink:#ff2d95;--lila:#9d4dff;--blau:#1fa8ff;--nacht:#0f0420;--gold:#ffd23e}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+button,input,select,textarea{font:inherit;color:inherit}
+.j80{--f:var(--pink);--hell:#ff9fd0;--tief:#6b0846}.j90{--f:var(--lila);--hell:#d6b4ff;--tief:#33107a}.j00{--f:var(--blau);--hell:#a9e2ff;--tief:#053a80}
