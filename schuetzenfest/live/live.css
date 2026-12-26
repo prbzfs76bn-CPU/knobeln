@@ -119,7 +119,14 @@ aside::before{content:"";position:absolute;inset:-.7rem;border-radius:3.5rem;pad
 .qrklein{position:absolute;right:2.4rem;bottom:2.4rem;width:21rem;background:#fff;border-radius:1.4rem;z-index:6}
 #testband{position:absolute;left:72rem;bottom:0;transform:translateX(-50%);z-index:9;background:repeating-linear-gradient(-45deg,#ffd23e 0 2rem,#ffb800 2rem 4rem);color:#1a0730;font:800 2.6rem/1 Unbounded;text-transform:uppercase;padding:.9rem 5rem .9rem;border-radius:1.6rem 1.6rem 0 0}
 #stoerung{position:absolute;left:3rem;bottom:1.6rem;z-index:9;background:#b3261e;font-weight:800;font-size:2.4rem;padding:.8rem 2rem;border-radius:1rem}
-#vollbild{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:10;cursor:pointer;padding:2rem 5rem;font:800 3.4rem Unbounded;background:#fff;color:#1a0730;border:0;border-radius:9rem;box-shadow:0 0 6rem #000;opacity:0;pointer-events:none;transition:opacity .3s}
-body.maus #vollbild{opacity:1;pointer-events:auto}
+/* Knöpfe für die Regie: nur bei Mausbewegung; Timer und neue Abstimmung nur auf angemeldeten Geräten */
+#regie{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:10;display:flex;flex-direction:column;gap:2rem;align-items:stretch;opacity:0;pointer-events:none;transition:opacity .3s}
+#regie button{cursor:pointer;padding:2rem 5rem;font:800 3.4rem Unbounded;background:#fff;color:#1a0730;border:0;border-radius:9rem;box-shadow:0 0 6rem #000}
+#regie #rTimer{background:var(--gold)}#regie #rNeu{background:#d6156f;color:#fff}#regie button:disabled{opacity:.5}
+#rText{text-align:center;font-weight:800;font-size:3rem;text-shadow:0 0 1rem #000,0 0 2rem #000}
+body.maus #regie{opacity:1;pointer-events:auto}
+#spielt{width:100%;margin-top:auto;padding:.7rem 1.6rem;border-radius:1.6rem;background:rgba(255,255,255,.11);display:flex;align-items:center;justify-content:space-between}
+#spielt span{font-weight:800;font-size:2.9rem;text-transform:uppercase;white-space:nowrap}#spielt img{height:7.4rem;max-width:20rem;object-fit:contain}
+#spielt:not([hidden])+.zahlen{margin-top:1.4rem}
 body.ruhig .szene *,body.ruhig .szene *::before,body.ruhig .szene *::after{animation-duration:.01s!important;animation-iteration-count:1!important;animation-delay:0s!important}
 body.ruhig .strahler,body.ruhig .punkte,body.ruhig .fuellung::after{display:none}

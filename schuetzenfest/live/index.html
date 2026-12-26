@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ZEITREISE – Live</title><link rel="icon" href="../../icon-192.png"><link rel="stylesheet" href="../gemeinsam.css?v=1"><link rel="stylesheet" href="live.css?v=1"></head>
+<title>ZEITREISE – Live</title><link rel="icon" href="../../icon-192.png"><link rel="stylesheet" href="../gemeinsam.css?v=1"><link rel="stylesheet" href="live.css?v=2"></head>
 <body><div id="buehne">
 <section id="abstimmung" class="szene">
   <img class="grund" src="../bild/live.jpg" alt="">
@@ -11,6 +11,7 @@
     <div class="uhrfeld"><p id="uhrtitel">Noch</p><p id="uhr">–:––</p><div id="lauf"><i></i></div></div>
     <div class="qr"><img src="../bild/qr.svg" alt="QR-Code zur Abstimmung"></div>
     <p class="aufruf"><b>Scannen &amp; Voten</b><span>Deine Stimme zählt!</span></p>
+    <div id="spielt" hidden><span>Jetzt läuft</span><img alt=""></div>
     <div class="zahlen"><div id="kStimmen"><b id="stimmen">0</b><span>Stimmen</span></div><div><b id="fuehrt">–</b><span id="fuehrtT">Aktuell vorn</span></div></div>
     <p id="naechste" hidden></p>
   </aside>
@@ -29,6 +30,6 @@
 <img class="qrklein" id="qrklein" src="../bild/qr.svg" alt="" hidden>
 <p id="testband" hidden>Testmodus</p>
 <p id="stoerung" hidden>Verbindung unterbrochen – wird automatisch wiederhergestellt …</p>
-<button id="vollbild" type="button">Vollbild &amp; Ton</button>
+<div id="regie"><button id="vollbild" type="button">Vollbild &amp; Ton</button><button id="rTimer" type="button" hidden>Timer zurücksetzen</button><button id="rNeu" type="button" hidden>Neue Abstimmung</button><p id="rText" role="status"></p></div>
 </div>
-<script src="../config.js?v=1"></script><script src="../gemeinsam.js?v=1"></script><script src="live.js?v=2"></script></body></html>
+<script src="../config.js?v=1"></script><script src="../gemeinsam.js?v=2"></script><script src="live.js?v=3"></script></body></html>

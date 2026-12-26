@@ -13,8 +13,8 @@
         if (!d) return nein(fehler('Der Server antwortet gerade nicht. Bitte noch einmal versuchen.', 0));
         if (d.status !== 200) return nein(fehler(d.fehler, d.status));
         if (d.daten && d.daten.jetzt) { // Uhr mit dem Server abgleichen; die schnellste Antwort ist die genaueste
-          var rtt = Date.now() - los;
-          if (rtt <= besteRtt || Date.now() - besteZeit > 600000) { besteRtt = rtt; besteZeit = Date.now(); versatz = d.daten.jetzt + rtt / 2 - Date.now(); }
+          var rtt = Date.now() - los, sprung = Math.abs(d.daten.jetzt + rtt / 2 - Date.now() - versatz) > rtt + 1500; // Geräteuhr verstellt oder aus dem Schlaf erwacht
+          if (sprung || rtt <= besteRtt || Date.now() - besteZeit > 600000) { besteRtt = rtt; besteZeit = Date.now(); versatz = d.daten.jetzt + rtt / 2 - Date.now(); }
         }
         ok(d.daten);
       };

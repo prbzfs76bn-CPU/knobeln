@@ -97,10 +97,12 @@ function takt() {
 setInterval(takt, 90);
 W.forEach((w) => { new Image().src = '../bild/sieg-' + w + '.jpg'; });
 
-ZR.wache(() => { const t = ZR.jetzt(), r = p.r; return r.phase === 'laeuft' && r.ende - t < 4000 && r.ende - t > -8000 ? 900 : 1800; }, (n) => {
+const nachsehen = ZR.wache(() => { const t = ZR.jetzt(), r = p.r; return r.phase === 'laeuft' && r.ende - t < 4000 && r.ende - t > -8000 ? 900 : 1800; }, (n) => {
   if (p && (n.key !== p.key || n.r.id !== p.r.id)) letzteStimmen = null;
   p = n; document.body.classList.toggle('ruhig', !n.cfg.animation); $('testband').hidden = !n.test; $('stoerung').hidden = true;
   if (!(n.demo > ZR.jetzt())) saeulen(n.r.v, n.r.stich);
+  const sp = n.letzter && n.letzter.sieger; $('spielt').hidden = !sp; if (sp) { const i = $('spielt').querySelector('img'); i.src = '../bild/marke-' + sp + '.webp'; i.alt = MARKE[sp]; }
+  regie();
   const z = $('naechste'); z.hidden = !n.naechste; z.textContent = n.naechste === 1 ? 'Die nächste Stimme löst eine Verlosung aus!' : 'Noch ' + n.naechste + ' Stimmen bis zur nächsten Verlosung!';
   takt();
 }, (e, n) => { if (n > 2) $('stoerung').hidden = false; });
@@ -117,7 +119,28 @@ function voll() {
   else { const f = d.requestFullscreen || d.webkitRequestFullscreen; if (f) { const x = f.call(d); if (x && x.catch) x.catch(() => {}); } }
   wach(); document.body.classList.remove('maus');
 }
-$('vollbild').onclick = voll; addEventListener('keydown', (e) => { if (e.key === 'f' || e.key === 'F' || e.key === 'Enter') { e.preventDefault(); voll(); } });
+// Regie auf der Leinwand: nur wenn dieses Gerät in der Verwaltung angemeldet ist
+const zugang = () => { try { return localStorage.getItem('knobel-token') || ''; } catch { return ''; } };
+let sicher = 0;
+function regie() {
+  const da = !!zugang(), ph = p.r.phase; $('rNeu').hidden = !da || ph === 'gleichstand'; $('rTimer').hidden = !da || !['laeuft', 'pause'].includes(ph);
+  if (Date.now() > sicher) $('rNeu').textContent = ['laeuft', 'pause'].includes(ph) ? 'Neue Abstimmung' : 'Abstimmung starten';
+}
+async function schalte(weg, text) {
+  const k = [$('rTimer'), $('rNeu')]; k.forEach((x) => { x.disabled = true; });
+  try {
+    const s = await ZR.rufen('verwaltung', {}, zugang());
+    await ZR.rufen(weg, { key: s.key, minuten: s.r.stich ? s.cfg.stichDauer : s.cfg.dauer }, zugang());
+    $('rText').textContent = text; nachsehen();
+  } catch (e) { $('rText').textContent = e.status === 401 ? 'Bitte zuerst in der Verwaltung anmelden.' : e.message; }
+  k.forEach((x) => { x.disabled = false; }); sicher = 0; regie(); setTimeout(() => { $('rText').textContent = ''; }, 4000);
+}
+$('rTimer').onclick = () => schalte('restzeit', 'Der Timer läuft wieder von vorn. Die Stimmen bleiben.');
+$('rNeu').onclick = () => {
+  if (['laeuft', 'pause'].includes(p.r.phase) && Date.now() > sicher) { sicher = Date.now() + 5000; $('rNeu').textContent = 'Wirklich? Noch einmal klicken'; return; }
+  schalte('neueRunde', 'Die neue Abstimmung läuft.');
+};
+$('vollbild').onclick = voll; addEventListener('keydown', (e) => { if (e.key === 'f' || e.key === 'F') { e.preventDefault(); voll(); } });
 function klang(f, ab, dauer, laut, art) { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + ab; o.type = art || 'sawtooth'; o.frequency.setValueAtTime(f, t); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(laut, t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + dauer); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dauer + 0.05); }
 function rausch(ab, dauer, laut, von, bis) { const n = Math.floor(ac.sampleRate * dauer), b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; const q = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), t = ac.currentTime + ab; q.buffer = b; f.type = 'bandpass'; f.frequency.setValueAtTime(von, t); f.frequency.exponentialRampToValueAtTime(bis, t + dauer); g.gain.setValueAtTime(laut, t); g.gain.exponentialRampToValueAtTime(0.001, t + dauer); q.connect(f).connect(g).connect(ac.destination); q.start(t); }
 function ton(art) {
