@@ -56,7 +56,7 @@ setInterval(() => { if (!s) return; const u = document.getElementById('restuhr')
 let inhalt;
 function rahmen() {
   inhalt = el('main');
-  app.replaceChildren(el('div', { class: 'kopf' }, el('div', {}, el('img', { class: 'l', src: '../bild/logo.png', alt: '' }), el('div', { class: 't' }, el('img', { class: 'z', src: '../bild/zeitreise.webp', alt: 'ZEITREISE' }), el('p', { id: 'vname' })),
+  app.replaceChildren(el('div', { class: 'kopf' }, el('div', {}, el('img', { class: 'l', src: '../bild/logo.png?v=2', alt: '' }), el('div', { class: 't' }, el('img', { class: 'z', src: '../bild/zeitreise.webp', alt: 'ZEITREISE' }), el('p', { id: 'vname' })),
     b('Abmelden', '', () => { knobel.token(''); anmelden(); }))), el('div', { id: 'modusband' }), el('nav', { id: 'nav' }), inhalt);
 }
 const REITER = [['steuern', 'Steuern'], ['gewinne', 'Gewinne'], ['statistik', 'Statistik'], ['mehr', 'Mehr']];
