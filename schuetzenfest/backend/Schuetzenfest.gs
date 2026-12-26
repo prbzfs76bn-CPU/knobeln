@@ -118,9 +118,11 @@ function speichern_(s) {
 }
 
 /* ================= Öffentliche Ansicht (ohne Codes, Geräte und Listen) ================= */
+// Was gerade läuft: von Hand gewählt, sonst der letzte Sieger. Ändert nie Stimmen oder Ergebnisse; der nächste Sieger übernimmt wieder.
+const laeuft_ = (s) => s.musik || (s.hist.length && s.hist[s.hist.length - 1].sieger) || '';
 function oeffentlich_(s) {
   const r = s.r, jetzt = Date.now(), n = naechsteSchwelle_(s);
-  return { key: s.key, test: istTest_(s), name: s.name, cfg: { namen: s.cfg.namen, ergebnisse: s.cfg.ergebnisse, stimmenzahl: s.cfg.stimmenzahl, animation: s.cfg.animation, sound: s.cfg.sound, auto: s.cfg.auto, abholung: s.cfg.abholung, siegDauer: s.cfg.siegDauer },
+  return { key: s.key, test: istTest_(s), name: s.name, musik: laeuft_(s), cfg: { namen: s.cfg.namen, ergebnisse: s.cfg.ergebnisse, stimmenzahl: s.cfg.stimmenzahl, animation: s.cfg.animation, sound: s.cfg.sound, auto: s.cfg.auto, abholung: s.cfg.abholung, siegDauer: s.cfg.siegDauer },
     r: { id: r.id, nr: r.nr, phase: r.phase, start: r.start, ende: r.ende, rest: r.rest, v: r.v, stich: r.stich, sieger: r.sieger, siegAb: r.siegAb, siegBis: r.siegBis },
     letzter: s.hist.length ? { nr: s.hist[s.hist.length - 1].nr, sieger: s.hist[s.hist.length - 1].sieger } : null,
     naechste: s.cfg.gewinnspiel && n ? n.fehlen : 0, gewinnspiel: s.cfg.gewinnspiel && s.preise.some((p) => p.aktiv && p.weg < p.anzahl),
@@ -222,7 +224,7 @@ function beendeRunde_(s, zeit) {
 }
 function sieger_(s, w, zeit) {
   const r = s.r, h = s.hist[s.hist.length - 1];
-  r.phase = 'sieg'; r.sieger = w; r.siegAb = Math.max(zeit, showEnde_(s)); r.siegBis = r.siegAb + s.cfg.siegDauer * 1000;
+  s.musik = ''; r.phase = 'sieg'; r.sieger = w; r.siegAb = Math.max(zeit, showEnde_(s)); r.siegBis = r.siegAb + s.cfg.siegDauer * 1000;
   if (h) h.sieger = w;
 }
 function weiter_(s, jetzt) {
@@ -296,7 +298,7 @@ function datum_(w) { if (!w) return ''; if (!/^\d{4}-\d{2}-\d{2}$/.test(w)) thro
 /* ================= Was die Verwaltung sieht ================= */
 function verwaltung_(s) {
   const r = s.r, h = Object.assign({}, r); delete h.nrs; h.teilnehmer = r.nrs.length;
-  return { modus: meta_().modus, id: s.id, key: s.key, name: s.name, datum: s.datum, cfg: s.cfg, r: h, teiln: s.teiln, ges: s.ges, hist: s.hist, preise: s.preise, gew: s.gew,
+  return { modus: meta_().modus, id: s.id, key: s.key, name: s.name, datum: s.datum, cfg: s.cfg, musik: s.musik || '', laeuft: laeuft_(s), r: h, teiln: s.teiln, ges: s.ges, hist: s.hist, preise: s.preise, gew: s.gew,
     shows: s.shows.filter((x) => x.bis > Date.now()), erledigt: s.erledigt, naechste: naechsteSchwelle_(s), gesperrt: s.gesperrt, demo: s.demo > Date.now() ? s.demo : 0,
     topf: { runde: topf_(s, 'runde').length, alle: topf_(s, 'alle').length } };
 }
@@ -329,6 +331,7 @@ const AKTION = {
   },
   siegEnde(s) { runde_(s, 'sieg'); s.r.siegBis = Date.now(); weiter_(s, Date.now()); },
   entscheiden(s, b) { runde_(s, 'gleichstand'); if (s.r.gleich.indexOf(b.wahl) < 0) throw fehler_(400, 'Bitte ein Jahrzehnt aus dem Gleichstand wählen.'); sieger_(s, b.wahl, Date.now()); },
+  musik(s, b) { if (b.wahl && WAHL.indexOf(b.wahl) < 0) throw fehler_(400, 'Bitte ein Jahrzehnt wählen.'); s.musik = b.wahl || ''; },
   stichwahl(s) { runde_(s, 'gleichstand'); startRunde_(s, Date.now(), s.r.gleich); },
   restzeit(s, b) {
     runde_(s, 'laeuft', 'pause'); const ms = zahl_(b.minuten, 'Restzeit', 0.1, 1440) * 60000;
@@ -399,7 +402,7 @@ const AKTION = {
   umbenennen(s, b) { s.name = text_(b.name, 'Name der Veranstaltung', 60); s.datum = datum_(b.datum); },
   stimmenZuruecksetzen(s) {
     sichern_(s, 'vor Zurücksetzen der Abstimmung');
-    s.r = leereRunde_(1); s.hist = []; s.ges = 0; s.demo = 0;
+    s.r = leereRunde_(1); s.hist = []; s.ges = 0; s.demo = 0; s.musik = '';
     s.preise.forEach((p) => p.schwellen.forEach((n) => { if (s.erledigt[p.id + '@' + n] === 'verpasst') delete s.erledigt[p.id + '@' + n]; }));
   },
   allesZuruecksetzen(s) {

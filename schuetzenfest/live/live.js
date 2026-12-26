@@ -101,7 +101,7 @@ const nachsehen = ZR.wache(() => { const t = ZR.jetzt(), r = p.r; return r.phase
   if (p && (n.key !== p.key || n.r.id !== p.r.id)) letzteStimmen = null;
   p = n; document.body.classList.toggle('ruhig', !n.cfg.animation); $('testband').hidden = !n.test; $('stoerung').hidden = true;
   if (!(n.demo > ZR.jetzt())) saeulen(n.r.v, n.r.stich);
-  const sp = n.letzter && n.letzter.sieger; $('spielt').hidden = !sp; if (sp) { const i = $('spielt').querySelector('img'); i.src = '../bild/marke-' + sp + '.webp'; i.alt = MARKE[sp]; }
+  const sp = n.musik; $('spielt').hidden = !sp; if (sp) { const i = $('spielt').querySelector('img'); i.src = '../bild/marke-' + sp + '.webp'; i.alt = MARKE[sp]; }
   regie();
   const z = $('naechste'); z.hidden = !n.naechste; z.textContent = n.naechste === 1 ? 'Die nächste Stimme löst eine Verlosung aus!' : 'Noch ' + n.naechste + ' Stimmen bis zur nächsten Verlosung!';
   takt();
