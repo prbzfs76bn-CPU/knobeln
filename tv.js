@@ -7,6 +7,7 @@
   function zeile(t, hoehe, neu, ende) {
     var z = document.createElement('div');
     z.className = 'zeile' + (t.platz <= 3 && t.gesamt > 0 ? ' p' + t.platz : '') + (neu ? ' neu' : '') + (ende && t.platz === 1 && t.gesamt > 0 ? ' sieger' : '') + (t.platz === letztePlatzNr && t.platz > 3 ? ' letzter' : '');
+    z.setAttribute('data-nr', t.nr);
     if (hoehe) { z.style.height = hoehe + 'px'; z.style.fontSize = Math.round(Math.min(hoehe * 0.56, window.innerWidth * 0.042)) + 'px'; }
     [['platz', t.platz + '.'], ['name', t.name], ['punkte', t.gesamt]].forEach(function (s) {
       var e = document.createElement('span'); e.className = s[0]; e.textContent = s[1]; z.appendChild(e);
@@ -30,7 +31,8 @@
     if (neu) logo = -1; // Logo in der Schriftfarbe neu zeichnen
   }
 
-  function zeichnen(neue) {
+  function zeichnen(neue) { malen(neue); zwSetzen(); }
+  function malen(neue) {
     if (!daten) return;
     faerben();
     neue = neue || {};
@@ -217,21 +219,31 @@
     if (vorher) feiern(vorher, d);
   }
 
-  /* ---------- Neuer Wurf: Würfel, Name und Punkte groß im Bild ---------- */
-  var wurfNr = 0, wurfListe = [], wurfLaeuft = false, wurfUhr = null, spaeter = {};
+  /* ---------- Neuer Wurf: in der Zeile der Person und/oder groß im Bild ---------- */
+  var wurfNr = 0, wurfListe = [], wurfLaeuft = false, wurfUhr = null, rollUhr = null, spaeter = {};
   var ZAEHLT = { 1: 100, 2: 2, 3: 3, 4: 4, 5: 5, 6: 60 };
   function wuerfeSammeln(vorher, d) {
-    var l = d.wuerfe || [], hoechste = wurfNr;
-    var zeigen = vorher && gleicheRunde(vorher, d) && !istEnde(d) && d.aussehen && d.aussehen.wurf && window.innerWidth >= 760;
-    if (!zeigen) wurfWeg();
-    l.forEach(function (x) { if (x.id > wurfNr) { if (zeigen) wurfListe.push({ d: x, n: d.wuerfel }); hoechste = Math.max(hoechste, x.id); } });
+    var l = d.wuerfe || [], hoechste = wurfNr, a = d.aussehen || {};
+    var zeigen = vorher && gleicheRunde(vorher, d) && !istEnde(d) && window.innerWidth >= 760;
+    var gross = zeigen && a.wurfGross, inZeile = zeigen && a.wurfZeile;
+    if (!gross) wurfWeg();
+    if (!inZeile) while (zw.length) zwWeg(zw[0]);
+    l.forEach(function (x) {
+      if (x.id <= wurfNr) return;
+      hoechste = Math.max(hoechste, x.id);
+      x.wuerfel = typeof x.w === 'string' ? x.w : d.runden ? ausZahl(x.w, d.wuerfel) : ''; // '?' = Augen nicht bekannt
+      if (gross) wurfListe.push(x); else if (inZeile) zwDazu(x);
+    });
     wurfNr = hoechste;
     // Zurückgenommene Eingaben nicht mehr zeigen
-    wurfListe = wurfListe.filter(function (x) { return l.some(function (y) { return y.id === x.d.id; }); });
+    var gibtEs = function (x) { return l.some(function (y) { return y.id === x.id; }); };
+    wurfListe = wurfListe.filter(gibtEs);
+    if (l.length) zw.filter(function (z) { return !gibtEs(z.x) && Date.now() - z.x.id < 60000; }).forEach(zwWeg);
     if (wurfListe.length && !wurfLaeuft) wurfZeigen();
   }
-  function wurfWeg() { clearTimeout(wurfUhr); wurfListe = []; wurfLaeuft = false; spaeter = {}; $('wurf').hidden = true; }
-  // Wurde nur die Gesamtzahl eingetippt: Würfel nur zeigen, wenn genau eine Kombination passt (162 = 1, 6 und 2)
+  function wurfWeg() { clearTimeout(wurfUhr); clearInterval(rollUhr); wurfListe = []; wurfLaeuft = false; spaeter = {}; $('wurf').hidden = true; }
+  // Wurde nur die Gesamtzahl eingetippt: Augen nur zeigen, wenn genau eine Kombination passt (162 = 1, 6 und 2).
+  // Sonst rollen die Würfel weiter, damit nie falsche Augen da stehen.
   function ausZahl(zahl, n) {
     var gefunden = [];
     if (!n || n > 6) return '';
@@ -240,33 +252,125 @@
       if (folge.length === n) { if (!rest) gefunden.push(folge); return; }
       for (var i = ab; i < 6; i++) { var a = '165432'.charAt(i); if (ZAEHLT[a] <= rest) weiter(folge + a, i, rest - ZAEHLT[a]); }
     }('', 0, zahl));
-    return gefunden.length === 1 ? gefunden[0] : '';
+    return gefunden.length === 1 ? gefunden[0] : '??????'.substr(0, n);
   }
+  function gesicht(a) {
+    var punkte = '';
+    PUNKT[a].forEach(function (p) { punkte += '<circle cx="' + (50 + p[0] * 25) + '" cy="' + (50 + p[1] * 25) + '" r="' + (a === '1' ? 14 : 10) + '"/>'; });
+    return '<svg viewBox="-4 -4 108 112"><rect x="0" y="4" width="100" height="100" rx="19" fill="#000" opacity=".28"/><rect width="100" height="100" rx="19" fill="#d9d5c7"/><rect x="2" y="1" width="96" height="94" rx="18" fill="#fffef9"/>' +
+      '<g fill="' + (a === '1' || a === '6' ? '#b3261a' : '#17211b') + '">' + punkte + '</g></svg>';
+  }
+  function augen(a) { return a === '?' ? String(1 + zufall(6)) : a; }
+  function drehe(e, t) { e.style.webkitTransform = e.style.transform = t; }
+
   function wuerfelBild(a, i, n) {
-    var m = i - (n - 1) / 2, winkel = n === 1 ? -6 : Math.round(m * 15 + (i % 2 ? -4 : 4)), tief = Math.round(Math.abs(m) * 14), punkte = '';
-    PUNKT[a].forEach(function (p) { punkte += '<circle cx="' + (50 + p[0] * 25) + '" cy="' + (50 + p[1] * 25) + '" r="' + (a === '1' ? 13 : 9) + '"/>'; });
-    return '<div class="stein" style="margin-top:' + tief + '%;-webkit-animation-delay:' + i * 0.13 + 's;animation-delay:' + i * 0.13 + 's"><div style="-webkit-transform:rotate(' + winkel + 'deg);transform:rotate(' + winkel + 'deg)">' +
-      '<svg viewBox="-4 -4 108 112"><rect x="0" y="4" width="100" height="100" rx="19" fill="#000" opacity=".28"/><rect width="100" height="100" rx="19" fill="#d9d5c7"/><rect x="2" y="1" width="96" height="94" rx="18" fill="#fffef9"/>' +
-      '<g fill="' + (a === '1' || a === '6' ? '#b3261a' : '#17211b') + '">' + punkte + '</g></svg></div></div>';
+    var m = i - (n - 1) / 2, winkel = n === 1 ? -6 : Math.round(m * 15 + (i % 2 ? -4 : 4)), tief = Math.round(Math.abs(m) * 14);
+    return '<div class="stein" style="margin-top:' + tief + '%;-webkit-animation-delay:' + i * 0.13 + 's;animation-delay:' + i * 0.13 + 's"><div style="-webkit-transform:rotate(' + winkel + 'deg);transform:rotate(' + winkel + 'deg)">' + gesicht(augen(a)) + '</div></div>';
   }
+  function punkteText(p) { return '+ ' + p; }
   function wurfZeigen() {
-    var x = wurfListe.shift(), kasten = $('wurf');
-    var w = typeof x.d.w === 'string' ? x.d.w : istKnobeln() ? ausZahl(x.d.w, x.n) : '';
+    var x = wurfListe.shift(), kasten = $('wurf'), w = x.wuerfel;
     wurfLaeuft = true;
     $('w1').innerHTML = w.split('').map(function (a, i) { return wuerfelBild(a, i, w.length); }).join('');
     $('w1').style.fontSize = Math.min(30, 84 / Math.max(1, w.length)) + 'vmin';
     $('w1').style.display = w ? '' : 'none';
-    $('w2').textContent = x.d.name; $('w2').style.fontSize = Math.min(15, 220 / Math.max(8, x.d.name.length)) + 'vmin';
-    $('w3').textContent = '+ ' + x.d.punkte + (x.d.punkte === 1 ? ' Punkt' : ' Punkte');
+    $('w2').textContent = x.name; $('w2').style.fontSize = Math.min(15, 220 / Math.max(8, x.name.length)) + 'vmin';
+    $('w3').textContent = punkteText(x.punkte) + (x.punkte === 1 ? ' Punkt' : ' Punkte');
     kasten.hidden = false; kasten.className = ''; void kasten.offsetWidth; kasten.className = 'auf';
+    clearInterval(rollUhr);
+    if (w.charAt(0) === '?') rollUhr = setInterval(function () {
+      for (var i = 0; i < $('w1').children.length; i++) $('w1').children[i].firstChild.innerHTML = gesicht(augen('?'));
+    }, 220);
     // Warten viele Eingaben, geht es schneller weiter, damit der Fernseher nicht hinterherhinkt
     var s = daten && daten.aussehen ? daten.aussehen.wurf : 5; if (wurfListe.length > 2) s = Math.min(s, 2);
     wurfUhr = setTimeout(function () {
+      if (daten.aussehen.wurfZeile) zwDazu(x);
       if (wurfListe.length) { wurfZeigen(); return; }
       var neu = spaeter; wurfWeg(); zeichnen(neu);
     }, s * 1000);
   }
-  function istKnobeln() { return !!(daten && daten.runden) || !daten; }
+
+  // In der Zeile: Die Würfel springen zwischen Name und Gesamtzahl hin und her, daneben steht die eingegebene Zahl.
+  // Steht die Person gerade nicht im Bild, erscheint unten für diese Zeit eine eigene Zeile.
+  var zw = [], zwLaeuft = false;
+  function zwDazu(x) {
+    zw.filter(function (z) { return z.x.nr === x.nr; }).forEach(zwWeg);
+    var e = document.createElement('div'), feld = document.createElement('div'), zahl = document.createElement('b');
+    e.className = 'zw'; feld.className = 'zwfeld'; zahl.textContent = punkteText(x.punkte);
+    var steine = x.wuerfel.split('').map(function (a) {
+      var s = document.createElement('i'); s.innerHTML = gesicht(augen(a)); feld.appendChild(s); return s;
+    });
+    e.appendChild(feld); e.appendChild(zahl);
+    zw.push({ x: x, e: e, feld: feld, zahl: zahl, steine: steine, start: 0, rollt: 0, zeile: null });
+  }
+  function zwWeg(z) {
+    var i = zw.indexOf(z); if (i >= 0) zw.splice(i, 1);
+    if (z.zeile) zwLoesen(z);
+  }
+  function zwLoesen(z) {
+    if (z.e.parentNode) z.e.parentNode.removeChild(z.e);
+    var n = z.zeile.querySelector('.name'); if (n) n.style.paddingRight = '';
+    z.zeile.className = z.zeile.className.replace(/ ?\bhatwurf\b/g, '');
+    if (z.zeile === $('extra')) z.zeile.hidden = true;
+    z.zeile = null;
+  }
+  function zwZeileFinden(x) {
+    var l, i;
+    if (daten.verborgen && daten.kandidaten.length) { l = laeufer; for (i = 0; i < l.length; i++) if (l[i].children[1].textContent === x.name) return l[i]; return null; }
+    l = $('liste').children; for (i = 0; i < l.length; i++) if (l[i].getAttribute('data-nr') === String(x.nr)) return l[i];
+    return null;
+  }
+  function zwSetzen() {
+    if (!zw.length || !daten) return;
+    var extra = $('extra'), belegt = false;
+    zw.forEach(function (z) {
+      var ziel = zwZeileFinden(z.x);
+      if (z.zeile && (z.zeile !== ziel || !z.e.parentNode)) { if (z.zeile !== extra || ziel) zwLoesen(z); }
+      if (!ziel) {
+        if (z.zeile === extra) { belegt = true; return; }
+        if (belegt || !extra.hidden) return; // wartet, bis die Zeile unten frei ist
+        extra.children[1].textContent = z.x.name; extra.hidden = false; belegt = true; ziel = extra;
+      }
+      if (z.zeile === ziel) return;
+      z.zeile = ziel; ziel.appendChild(z.e);
+      if (ziel.className.indexOf('hatwurf') < 0) ziel.className += ' hatwurf';
+      if (!z.start) z.start = Date.now();
+      zwMessen(z);
+    });
+    if (!zwLaeuft) { zwLaeuft = true; requestAnimationFrame(zwBild); }
+  }
+  function zwMessen(z) {
+    var r = z.zeile.getBoundingClientRect(), name = z.zeile.querySelector('.name'), p = z.zeile.querySelector('.punkte'), b = document.createRange();
+    z.h = r.height; z.gr = r.height * 0.68;
+    b.selectNodeContents(p); var rechts = r.right - (p.textContent ? b.getBoundingClientRect().left : r.right - r.height * 0.3) + r.height * 0.3;
+    b.selectNodeContents(name); var n0 = name.getBoundingClientRect().left, breite = Math.min(b.getBoundingClientRect().width, name.scrollWidth);
+    var hoechstens = r.right - rechts - n0 - r.width * 0.42; // so viel Platz brauchen Würfel und Zahl mindestens
+    if (breite > hoechstens) { name.style.paddingRight = Math.round(name.getBoundingClientRect().width - hoechstens) + 'px'; breite = hoechstens; }
+    z.e.style.left = Math.round(n0 - r.left + breite + r.height * 0.35) + 'px'; z.e.style.right = Math.round(rechts) + 'px';
+    z.steine.forEach(function (s) { s.style.width = z.gr + 'px'; });
+    z.b = z.feld.clientWidth;
+    // Viele Würfel: so klein machen, dass sie alle nebeneinander passen
+    var n = z.steine.length || 1, passt = z.b / (n * 1.18);
+    if (passt < z.gr) { z.gr = Math.max(12, passt); z.steine.forEach(function (s) { s.style.width = z.gr + 'px'; }); }
+  }
+  function zwBild() {
+    var jetzt = Date.now(), dauer = (daten.aussehen.wurf || 5) * 1000, frei = false;
+    zw.slice().forEach(function (z) {
+      if (!z.start) return;
+      if (jetzt - z.start > dauer) { zwWeg(z); frei = true; return; }
+      if (!z.zeile) return;
+      var t = (jetzt - z.start) / 1000, n = z.steine.length, abstand = z.gr * 1.18, weg = Math.max(0, z.b - n * abstand);
+      var x0 = weg * (0.5 - 0.5 * Math.cos(t * Math.PI / 1.5)); // 1,5 Sekunden hin, 1,5 Sekunden zurück
+      if (z.x.wuerfel.charAt(0) === '?' && jetzt - z.rollt > 200) { z.rollt = jetzt; z.steine.forEach(function (s) { s.innerHTML = gesicht(augen('?')); }); }
+      z.steine.forEach(function (s, i) {
+        var sprung = Math.abs(Math.sin(t * 5.4 - i * 0.7)), dreh = Math.sin(t * 5.4 - i * 0.7) * 16;
+        if (t < 0.7) dreh += (0.7 - t) * 900;
+        drehe(s, 'translate(' + (x0 + i * abstand).toFixed(1) + 'px,' + ((z.h - z.gr) * (0.94 - 0.88 * sprung)).toFixed(1) + 'px) rotate(' + dreh.toFixed(1) + 'deg)');
+      });
+    });
+    if (frei) zwSetzen();
+    if (zw.length) requestAnimationFrame(zwBild); else zwLaeuft = false;
+  }
 
   function logoZeigen(b) {
     var i = new Image();

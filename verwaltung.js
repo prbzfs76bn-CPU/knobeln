@@ -641,15 +641,19 @@ function anzeigeKarte() {
   zeigen(); return karte;
 }
 function wurfKarte() {
-  const karte = el('div', { class: 'karte' }), feste = [3, 5, 10];
+  const karte = el('div', { class: 'karte anzeige' }), feste = [3, 5, 10];
   let andere = false;
   const zeigen = () => {
-    const s = stand.aussehen.wurf, eigen = andere || (s > 0 && !feste.includes(s));
-    const setzen = (k, sekunden) => tun(k, async () => { await api('PUT', 'wurfzeit', { sekunden }); andere = false; zeigen(); }, sekunden ? 'Jeder Wurf erscheint ' + sekunden + ' Sekunden' : 'Die Wurf-Anzeige ist aus');
+    const a = stand.aussehen, s = a.wurf, eigen = andere || !feste.includes(s);
+    const setzen = (k, sekunden) => tun(k, async () => { await api('PUT', 'wurfzeit', { sekunden }); andere = false; zeigen(); }, 'Jeder Wurf erscheint ' + sekunden + ' Sekunden');
     const knopf = (an, t, fn) => el('button', { type: 'button', class: an ? 'an' : '', 'aria-pressed': an ? 'true' : 'false', onclick: fn }, t);
-    karte.replaceChildren(el('h2', {}, 'Neuen Wurf groß zeigen'), el('p', { class: 'grau', style: 'margin-bottom:12px' }, 'Nach jeder Eingabe zeigt der Fernseher Würfel, Name und Punkte.'),
-      el('div', { class: 'wahl' }, knopf(!eigen && !s, 'Aus', (e) => setzen(e.currentTarget, 0)), feste.map((x) => knopf(!eigen && s === x, x + ' Sek.', (e) => setzen(e.currentTarget, x))), knopf(eigen, 'Andere Zeit', () => { andere = true; zeigen(); })),
-      eigen ? formular({ class: 'reihe', style: 'margin-top:10px' }, (k, f) => {
+    const schalter = (was, jetzt) => el('div', { class: 'wahl' }, [[true, 'An'], [false, 'Aus']].map(([an, t]) => knopf(jetzt === an, t, (e) => { if (jetzt !== an) tun(e.currentTarget, async () => { await api('PUT', 'wurfanzeige', { [was]: an }); zeigen(); }, an ? 'Eingeschaltet' : 'Ausgeschaltet'); })));
+    karte.replaceChildren(el('h2', {}, 'Neuer Wurf auf dem Fernseher'),
+      el('h3', {}, 'Springende Würfel in der Zeile der Person'), schalter('zeile', a.wurfZeile),
+      el('h3', {}, 'Groß im ganzen Bild'), schalter('gross', a.wurfGross),
+      a.wurfZeile || a.wurfGross ? el('h3', {}, 'Wie lange?') : '',
+      a.wurfZeile || a.wurfGross ? el('div', { class: 'wahl' }, feste.map((x) => knopf(!eigen && s === x, x + ' Sek.', (e) => setzen(e.currentTarget, x))), knopf(eigen, 'Andere Zeit', () => { andere = true; zeigen(); })) : '',
+      eigen && (a.wurfZeile || a.wurfGross) ? formular({ class: 'reihe', style: 'margin-top:10px' }, (k, f) => {
         const x = Number(f.zeit.value);
         if (!Number.isInteger(x) || x < 1 || x > 60) { meldung('Bitte 1 bis 60 Sekunden eingeben.', true); return; }
         setzen(k, x);
