@@ -224,14 +224,16 @@
   var ZAEHLT = { 1: 100, 2: 2, 3: 3, 4: 4, 5: 5, 6: 60 };
   function wuerfeSammeln(vorher, d) {
     var l = d.wuerfe || [], hoechste = wurfNr, a = d.aussehen || {};
-    var zeigen = vorher && gleicheRunde(vorher, d) && !istEnde(d) && window.innerWidth >= 760;
-    var gross = zeigen && a.wurfGross, inZeile = zeigen && a.wurfZeile;
+    var zeigen = vorher && gleicheRunde(vorher, d) && !istEnde(d), klein = window.innerWidth < 760;
+    // Auf dem Handy immer in der Zeile, damit die Liste nicht verdeckt wird
+    var gross = zeigen && a.wurfGross && !klein, inZeile = zeigen && (a.wurfZeile || (a.wurfGross && klein));
     if (!gross) wurfWeg();
     if (!inZeile) while (zw.length) zwWeg(zw[0]);
     l.forEach(function (x) {
       if (x.id <= wurfNr) return;
       hoechste = Math.max(hoechste, x.id);
       x.wuerfel = typeof x.w === 'string' ? x.w : d.runden ? ausZahl(x.w, d.wuerfel) : ''; // '?' = Augen nicht bekannt
+      x.sek = a.wurf || 5;
       if (gross) wurfListe.push(x); else if (inZeile) zwDazu(x);
     });
     wurfNr = hoechste;
@@ -282,7 +284,7 @@
       for (var i = 0; i < $('w1').children.length; i++) $('w1').children[i].firstChild.innerHTML = gesicht(augen('?'));
     }, 220);
     // Warten viele Eingaben, geht es schneller weiter, damit der Fernseher nicht hinterherhinkt
-    var s = daten && daten.aussehen ? daten.aussehen.wurf : 5; if (wurfListe.length > 2) s = Math.min(s, 2);
+    var s = x.sek; if (wurfListe.length > 2) s = Math.min(s, 2);
     wurfUhr = setTimeout(function () {
       if (daten.aussehen.wurfZeile) zwDazu(x);
       if (wurfListe.length) { wurfZeigen(); return; }
@@ -340,6 +342,12 @@
     if (!zwLaeuft) { zwLaeuft = true; requestAnimationFrame(zwBild); }
   }
   function zwMessen(z) {
+    if (window.innerWidth < 760) { // Handy: Würfel unter dem Namen
+      z.h = z.e.clientHeight; z.gr = z.h * 0.72; z.b = z.feld.clientWidth;
+      var m = z.steine.length || 1; z.gr = Math.min(z.gr, z.b / (m * 1.18));
+      z.steine.forEach(function (s) { s.style.width = z.gr + 'px'; });
+      return;
+    }
     var r = z.zeile.getBoundingClientRect(), name = z.zeile.querySelector('.name'), p = z.zeile.querySelector('.punkte'), b = document.createRange();
     z.h = r.height; z.gr = r.height * 0.68;
     b.selectNodeContents(p); var rechts = r.right - (p.textContent ? b.getBoundingClientRect().left : r.right - r.height * 0.3) + r.height * 0.3;
@@ -354,10 +362,10 @@
     if (passt < z.gr) { z.gr = Math.max(12, passt); z.steine.forEach(function (s) { s.style.width = z.gr + 'px'; }); }
   }
   function zwBild() {
-    var jetzt = Date.now(), dauer = (daten.aussehen.wurf || 5) * 1000, frei = false;
+    var jetzt = Date.now(), frei = false;
     zw.slice().forEach(function (z) {
       if (!z.start) return;
-      if (jetzt - z.start > dauer) { zwWeg(z); frei = true; return; }
+      if (jetzt - z.start > z.x.sek * 1000) { zwWeg(z); frei = true; return; }
       if (!z.zeile) return;
       var t = (jetzt - z.start) / 1000, n = z.steine.length, abstand = z.gr * 1.18, weg = Math.max(0, z.b - n * abstand);
       var x0 = weg * (0.5 - 0.5 * Math.cos(t * Math.PI / 1.5)); // 1,5 Sekunden hin, 1,5 Sekunden zurück
@@ -571,6 +579,14 @@
       if (!window.KNOBEL_API) { $('leer').hidden = false; $('leer').textContent = e.message; }
     });
   }
+  // Neue Fassung der App: Die Anzeige lädt sich dann von selbst neu
+  function fassung(text) { var m = /tv\.js\?v=(\d+)/.exec(text); return m ? m[1] : ''; }
+  setInterval(function () {
+    if (document.hidden || wurfLaeuft || zw.length || !$('sieg').hidden) return;
+    var x = new XMLHttpRequest(); x.open('GET', location.pathname + '?t=' + Date.now());
+    x.onload = function () { var neu = x.status === 200 && fassung(x.responseText); if (neu && Number(neu) > Number(fassung(document.documentElement.innerHTML))) location.reload(); };
+    x.send();
+  }, 60000);
   function takt() {
     $('uhr').textContent = new Date().toLocaleTimeString('de-DE');
     if (!document.hidden && unterwegs < 4 && (window.innerWidth >= 760 || sekunde % 5 === 0)) abfragen();

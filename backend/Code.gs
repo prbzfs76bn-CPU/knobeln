@@ -197,7 +197,7 @@ function oeffentlich_(p) {
 }
 // Die Fernseher fragen oft nach – deshalb kommt die Antwort aus dem schnellen Zwischenspeicher.
 function merken_(p) { const t = JSON.stringify(p); if (t.length < 30000) CacheService.getScriptCache().put('rang6', t, 60); else CacheService.getScriptCache().remove('rang6'); return p; }
-function neuerStand_() { SpreadsheetApp.flush(); const a = ansicht_(aktive_()); merken_(paket_(a)); return { stand: a }; }
+function neuerStand_() { SpreadsheetApp.flush(); CacheService.getScriptCache().put('schreibzeit', Date.now() + '-' + Math.random(), 300); const a = ansicht_(aktive_()); merken_(paket_(a)); return { stand: a }; }
 
 /* ================= Sicherungen ================= */
 function sichern_(v, grund) {
@@ -284,7 +284,13 @@ function tnZeilenLoeschen_(l) {
 
 /* ================= Schnittstelle: [Methode, Muster, geschützt, Funktion] ================= */
 const WEGE = [
-  ['GET', /^rangliste$/, false, () => { const c = CacheService.getScriptCache().get('rang6'); return oeffentlich_(c ? JSON.parse(c) : merken_(paket_(ansicht_(aktive_())))); }],
+  ['GET', /^rangliste$/, false, () => {
+    const lager = CacheService.getScriptCache(), c = lager.get('rang6');
+    if (c) return oeffentlich_(JSON.parse(c));
+    // Kam während des Rechnens eine Eingabe dazu, darf der ältere Stand den neuen nicht überschreiben
+    const vorher = lager.get('schreibzeit'), p = paket_(ansicht_(aktive_()));
+    return oeffentlich_(lager.get('schreibzeit') === vorher ? merken_(p) : p);
+  }],
   ['GET', /^logo$/, false, () => ({ bild: (zeilen_('logo')[0] || { z: [] }).z.join('') })],
   ['GET', /^status$/, false, ({ ich }) => ({ eingerichtet: benutzer_().length > 0, codeNoetig: true, benutzer: ich && ich.name })],
   ['POST', /^einrichten$/, false, ({ b }) => {
@@ -340,6 +346,12 @@ const WEGE = [
   ['PUT', /^wurfzeit$/, true, ({ b }) => {
     if (!Number.isInteger(b.sekunden) || b.sekunden < 1 || b.sekunden > 60) throw fehler_(400, 'Bitte 1 bis 60 Sekunden eingeben.');
     props_().setProperty('WURFZEIT', String(b.sekunden)); return neuerStand_();
+  }],
+  ['POST', /^wurfprobe$/, true, () => {
+    const v = mussAktiv_(); nichtBeendet_(v);
+    if (!wurfZeile_() && !wurfGross_()) throw fehler_(400, 'Bitte zuerst eine der beiden Anzeigen einschalten.');
+    wuerfeMerken_(v, [{ t: -1, k: 'probe', nr: -1, name: 'Testwurf', w: v.art === 'knobeln' ? '612' : 25, p: v.art === 'knobeln' ? 162 : 25 }]);
+    return neuerStand_();
   }],
   ['PUT', /^wurfanzeige$/, true, ({ b }) => {
     if (typeof b.zeile === 'boolean') props_().setProperty('WURFZEILE', b.zeile ? '1' : '0');

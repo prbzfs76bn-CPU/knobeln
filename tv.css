@@ -147,3 +147,6 @@ footer{position:relative;z-index:4}
 #extra{position:fixed;left:3vw;right:3vw;bottom:6vh;height:11vh;font-size:6vh;font-weight:700;z-index:4;background:var(--zeile);color:var(--schrift);border-radius:1vh;box-shadow:inset 0 0 0 .5vh #fff,0 0 3vh rgba(0,0,0,.6)}
 #extra[hidden]{display:none}
 #extra .platz{width:1vw}
+.klein .zeile.hatwurf{height:112px !important;padding-bottom:54px;z-index:2;box-shadow:inset 0 0 0 3px #fff}
+.klein .zw{top:56px;bottom:6px;left:14px;right:12px}
+.klein #extra{left:14px;right:14px;bottom:14px;font-size:21px}

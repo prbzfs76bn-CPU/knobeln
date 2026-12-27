@@ -657,7 +657,8 @@ function wurfKarte() {
         const x = Number(f.zeit.value);
         if (!Number.isInteger(x) || x < 1 || x > 60) { meldung('Bitte 1 bis 60 Sekunden eingeben.', true); return; }
         setzen(k, x);
-      }, el('input', { name: 'zeit', type: 'number', inputmode: 'numeric', min: 1, max: 60, value: s || '', placeholder: 'Sekunden', 'aria-label': 'Sekunden' }), el('button', { class: 'haupt' }, 'Übernehmen')) : '');
+      }, el('input', { name: 'zeit', type: 'number', inputmode: 'numeric', min: 1, max: 60, value: s || '', placeholder: 'Sekunden', 'aria-label': 'Sekunden' }), el('button', { class: 'haupt' }, 'Übernehmen')) : '',
+      a.wurfZeile || a.wurfGross ? el('button', { type: 'button', style: 'width:100%;margin-top:14px', onclick: (e) => tun(e.currentTarget, () => api('POST', 'wurfprobe'), 'Schau auf den Fernseher: Der Testwurf erscheint') }, 'Testwurf zeigen') : '');
   };
   zeigen(); return karte;
 }
