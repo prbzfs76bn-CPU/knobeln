@@ -219,8 +219,8 @@
     if (vorher) feiern(vorher, d);
   }
 
-  /* ---------- Neuer Wurf: in der Zeile der Person und/oder groß im Bild ---------- */
-  var wurfNr = 0, wurfListe = [], wurfLaeuft = false, wurfUhr = null, rollUhr = null, spaeter = {};
+  /* ---------- Neuer Wurf: in der Zeile der Person oder als großes Feld im Vordergrund ---------- */
+  var wurfNr = 0, wurfListe = [], wurfLaeuft = false, wurfUhr = null, spaeter = {};
   var ZAEHLT = { 1: 100, 2: 2, 3: 3, 4: 4, 5: 5, 6: 60 };
   function wuerfeSammeln(vorher, d) {
     var l = d.wuerfe || [], hoechste = wurfNr, a = d.aussehen || {};
@@ -243,7 +243,7 @@
     if (l.length) zw.filter(function (z) { return !gibtEs(z.x) && Date.now() - z.x.id < 60000; }).forEach(zwWeg);
     if (wurfListe.length && !wurfLaeuft) wurfZeigen();
   }
-  function wurfWeg() { clearTimeout(wurfUhr); clearInterval(rollUhr); wurfListe = []; wurfLaeuft = false; spaeter = {}; $('wurf').hidden = true; }
+  function wurfWeg() { clearTimeout(wurfUhr); wurfListe = []; wurfLaeuft = false; spaeter = {}; $('wurf').hidden = true; }
   // Wurde nur die Gesamtzahl eingetippt: Augen nur zeigen, wenn genau eine Kombination passt (162 = 1, 6 und 2).
   // Sonst rollen die Würfel weiter, damit nie falsche Augen da stehen.
   function ausZahl(zahl, n) {
@@ -272,21 +272,19 @@
   function punkteText(p) { return '+ ' + p; }
   function wurfZeigen() {
     var x = wurfListe.shift(), kasten = $('wurf'), w = x.wuerfel;
+    if (w.charAt(0) === '?') w = ''; // Augen nicht bekannt: lieber die Zahl ganz groß als falsche Würfel
     wurfLaeuft = true;
     $('w1').innerHTML = w.split('').map(function (a, i) { return wuerfelBild(a, i, w.length); }).join('');
-    $('w1').style.fontSize = Math.min(30, 84 / Math.max(1, w.length)) + 'vmin';
+    $('w1').style.fontSize = Math.min(21, 72 / Math.max(1, w.length)) + 'vmin';
     $('w1').style.display = w ? '' : 'none';
-    $('w2').textContent = x.name; $('w2').style.fontSize = Math.min(15, 220 / Math.max(8, x.name.length)) + 'vmin';
+    $('w2').textContent = x.name; $('w2').style.fontSize = Math.min(13, 190 / Math.max(8, x.name.length)) + 'vmin';
     $('w3').textContent = punkteText(x.punkte) + (x.punkte === 1 ? ' Punkt' : ' Punkte');
+    $('w3').style.fontSize = w ? '' : '21vmin';
+    $('w4').textContent = x.nr < 0 ? 'Gesamt: 345' : 'Gesamt: ' + (x.gesamt === undefined ? '???' : x.gesamt);
     kasten.hidden = false; kasten.className = ''; void kasten.offsetWidth; kasten.className = 'auf';
-    clearInterval(rollUhr);
-    if (w.charAt(0) === '?') rollUhr = setInterval(function () {
-      for (var i = 0; i < $('w1').children.length; i++) $('w1').children[i].firstChild.innerHTML = gesicht(augen('?'));
-    }, 220);
     // Warten viele Eingaben, geht es schneller weiter, damit der Fernseher nicht hinterherhinkt
     var s = x.sek; if (wurfListe.length > 2) s = Math.min(s, 2);
     wurfUhr = setTimeout(function () {
-      if (daten.aussehen.wurfZeile) zwDazu(x);
       if (wurfListe.length) { wurfZeigen(); return; }
       var neu = spaeter; wurfWeg(); zeichnen(neu);
     }, s * 1000);

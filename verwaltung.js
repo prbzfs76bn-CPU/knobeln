@@ -656,10 +656,11 @@ function wurfKarte() {
     const a = stand.aussehen, s = a.wurf, eigen = andere || !feste.includes(s);
     const setzen = (k, sekunden) => tun(k, async () => { await api('PUT', 'wurfzeit', { sekunden }); andere = false; zeigen(); }, 'Jeder Wurf erscheint ' + sekunden + ' Sekunden');
     const knopf = (an, t, fn) => el('button', { type: 'button', class: an ? 'an' : '', 'aria-pressed': an ? 'true' : 'false', onclick: fn }, t);
-    const schalter = (was, jetzt) => el('div', { class: 'wahl' }, [[true, 'An'], [false, 'Aus']].map(([an, t]) => knopf(jetzt === an, t, (e) => { if (jetzt !== an) tun(e.currentTarget, async () => { await api('PUT', 'wurfanzeige', { [was]: an }); zeigen(); }, an ? 'Eingeschaltet' : 'Ausgeschaltet'); })));
+    // Großes Feld: 3 Sekunden vorgeschlagen, die Zeit lässt sich danach ändern
+    const art = (zeile, gross, t, text) => knopf(a.wurfZeile === zeile && a.wurfGross === gross, t, (e) => tun(e.currentTarget, async () => { await api('PUT', 'wurfanzeige', { zeile, gross, sekunden: gross && !a.wurfGross ? 3 : s }); andere = false; zeigen(); }, text));
     karte.replaceChildren(el('h2', {}, 'Neuer Wurf auf dem Fernseher'),
-      el('h3', {}, 'Springende Würfel in der Zeile der Person'), schalter('zeile', a.wurfZeile),
-      el('h3', {}, 'Groß im ganzen Bild'), schalter('gross', a.wurfGross),
+      el('div', { class: 'wahl' }, art(true, false, 'In der Zeile', 'Die Würfel springen in der Zeile'), art(false, true, 'Großes Feld', 'Jeder Wurf erscheint als großes Feld'), art(false, false, 'Aus', 'Die Wurf-Anzeige ist aus')),
+      el('p', { class: 'grau', style: 'margin-top:10px' }, a.wurfGross ? 'Ein großes Feld im Vordergrund zeigt Name, Würfel, Punkte und Gesamtzahl.' : a.wurfZeile ? 'Die Würfel springen in der Zeile der Person, daneben steht die Zahl.' : 'Neue Würfe werden nicht besonders gezeigt.'),
       a.wurfZeile || a.wurfGross ? el('h3', {}, 'Wie lange?') : '',
       a.wurfZeile || a.wurfGross ? el('div', { class: 'wahl' }, feste.map((x) => knopf(!eigen && s === x, x + ' Sek.', (e) => setzen(e.currentTarget, x))), knopf(eigen, 'Andere Zeit', () => { andere = true; zeigen(); })) : '',
       eigen && (a.wurfZeile || a.wurfGross) ? formular({ class: 'reihe', style: 'margin-top:10px' }, (k, f) => {

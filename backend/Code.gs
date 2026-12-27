@@ -146,7 +146,7 @@ function lage_(v, l, ru) {
     knapp: n > 1 && l[0].gesamt - l[1].gesamt <= 60 };
 }
 const wuerfel_ = () => Number(props_().getProperty('WUERFEL') || 3);
-// Nach jeder Eingabe zeigt der Fernseher den Wurf: in der Zeile der Person und/oder groß im Bild
+// Nach jeder Eingabe zeigt der Fernseher den Wurf: in der Zeile der Person oder als großes Feld
 function wurfSekunden_() { return Number(props_().getProperty('WURFZEIT')) || 5; }
 const wurfZeile_ = () => props_().getProperty('WURFZEILE') !== '0', wurfGross_ = () => props_().getProperty('WURFGROSS') === '1';
 // Die letzten Eingaben liegen nur kurz im Zwischenspeicher, der Fernseher holt sie sich dort ab.
@@ -161,7 +161,7 @@ function wuerfeMerken_(v, neu) {
 // Aussehen des Fernsehers: Figur beim letzten Platz (mann, maedchen oder aus), eigene Farben (leer = Vereinsgrün)
 function aussehen_() {
   const m = /^(#[0-9a-f]{6})\|(#[0-9a-f]{6})\|(#[0-9a-f]{6})$/.exec(props_().getProperty('FARBEN') || '');
-  return { figur: props_().getProperty('FIGUR') || 'mann', wurf: wurfSekunden_(), wurfZeile: wurfZeile_(), wurfGross: wurfGross_(), farben: m ? { grund: m[1], zeile: m[2], schrift: m[3] } : null };
+  return { figur: props_().getProperty('FIGUR') || 'mann', wurf: wurfSekunden_(), wurfZeile: wurfZeile_() && !wurfGross_(), wurfGross: wurfGross_(), farben: m ? { grund: m[1], zeile: m[2], schrift: m[3] } : null };
 }
 // Was der Fernseher zeigt: „Anzahl|wen“, Anzahl 0 = alle, wen = erste, erste+letzter oder letzte
 const WEN = ['erste', 'erste+letzter', 'letzte'];
@@ -185,7 +185,7 @@ function paket_(a) {
   const v = a.veranstaltung, alle = a.teilnehmer.map((t) => ({ platz: t.platz, nr: t.nr, name: t.name, gesamt: t.gesamt })), u = alle[alle.length - 1];
   return { lage: a.lage, fest: { veranstaltung: v && { name: v.name, datum: v.datum, beendet: v.beendet }, anzahl: alle.length, letzterPlatz: u && u.gesamt < alle[0].gesamt ? u.platz : 0,
     sieger: v && v.beendet && u ? { namen: alle.filter((t) => t.platz === 1).map((t) => t.name), punkte: alle[0].gesamt } : null, springen: a.springen, aussehen: a.aussehen,
-    wuerfel: a.wuerfel, wuerfe: v && !v.beendet ? wuerfe_().filter((x) => x.v === v.id).map((x) => ({ id: x.id, nr: x.nr, name: x.name, w: x.w, punkte: x.p })) : [], logo: Number(props_().getProperty('LOGO') || 0),
+    wuerfel: a.wuerfel, wuerfe: v && !v.beendet ? wuerfe_().filter((x) => x.v === v.id).map((x) => ({ id: x.id, nr: x.nr, name: x.name, w: x.w, punkte: x.p, gesamt: (alle.find((t) => t.nr === x.nr) || {}).gesamt })) : [], logo: Number(props_().getProperty('LOGO') || 0),
     runden: a.runden && a.runden.anzahl ? { anzahl: a.runden.anzahl, offen: a.runden.offen } : null },
   // Verborgen: nur die Namen der besten fünf, alphabetisch und ohne Punkte – niemand kann den Stand ablesen
   kandidaten: a.teilnehmer.slice(0, 5).map((t) => t.name).sort((x, y) => x.localeCompare(y)),
@@ -193,10 +193,13 @@ function paket_(a) {
 }
 function oeffentlich_(p) {
   const zu = !!p.lage && istVerborgen_(p.lage, Date.now());
-  return Object.assign({ verborgen: zu, kandidaten: zu ? p.kandidaten : [], liste: zu ? [] : p.liste }, p.fest);
+  const d = Object.assign({ verborgen: zu, kandidaten: zu ? p.kandidaten : [], liste: zu ? [] : p.liste }, p.fest);
+  // Verborgen: Der einzelne Wurf darf erscheinen, die Gesamtzahl nicht
+  if (zu) d.wuerfe = d.wuerfe.map((x) => ({ id: x.id, nr: x.nr, name: x.name, w: x.w, punkte: x.punkte }));
+  return d;
 }
 // Die Fernseher fragen oft nach – deshalb kommt die Antwort aus dem schnellen Zwischenspeicher.
-function merken_(p) { const t = JSON.stringify(p); if (t.length < 30000) CacheService.getScriptCache().put('rang6', t, 60); else CacheService.getScriptCache().remove('rang6'); return p; }
+function merken_(p) { const t = JSON.stringify(p); if (t.length < 30000) CacheService.getScriptCache().put('rang7', t, 60); else CacheService.getScriptCache().remove('rang7'); return p; }
 function neuerStand_() { SpreadsheetApp.flush(); CacheService.getScriptCache().put('schreibzeit', Date.now() + '-' + Math.random(), 300); const a = ansicht_(aktive_()); merken_(paket_(a)); return { stand: a }; }
 
 /* ================= Sicherungen ================= */
@@ -285,7 +288,7 @@ function tnZeilenLoeschen_(l) {
 /* ================= Schnittstelle: [Methode, Muster, geschützt, Funktion] ================= */
 const WEGE = [
   ['GET', /^rangliste$/, false, () => {
-    const lager = CacheService.getScriptCache(), c = lager.get('rang6');
+    const lager = CacheService.getScriptCache(), c = lager.get('rang7');
     if (c) return oeffentlich_(JSON.parse(c));
     // Kam während des Rechnens eine Eingabe dazu, darf der ältere Stand den neuen nicht überschreiben
     const vorher = lager.get('schreibzeit'), p = paket_(ansicht_(aktive_()));
@@ -356,6 +359,7 @@ const WEGE = [
   ['PUT', /^wurfanzeige$/, true, ({ b }) => {
     if (typeof b.zeile === 'boolean') props_().setProperty('WURFZEILE', b.zeile ? '1' : '0');
     if (typeof b.gross === 'boolean') props_().setProperty('WURFGROSS', b.gross ? '1' : '0');
+    if (Number.isInteger(b.sekunden) && b.sekunden > 0 && b.sekunden <= 60) props_().setProperty('WURFZEIT', String(b.sekunden));
     return neuerStand_();
   }],
   ['PUT', /^figur$/, true, ({ b }) => {
