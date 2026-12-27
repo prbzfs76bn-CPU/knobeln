@@ -146,10 +146,21 @@ function lage_(v, l, ru) {
     knapp: n > 1 && l[0].gesamt - l[1].gesamt <= 60 };
 }
 const wuerfel_ = () => Number(props_().getProperty('WUERFEL') || 3);
+// Nach jeder Eingabe zeigt der Fernseher den Wurf groß: so viele Sekunden, 0 = aus
+function wurfSekunden_() { const s = props_().getProperty('WURFZEIT'); return s === null ? 5 : Number(s); }
+// Die letzten Eingaben liegen nur kurz im Zwischenspeicher, der Fernseher holt sie sich dort ab.
+function wuerfe_() { const c = CacheService.getScriptCache().get('wuerfe'); return c ? JSON.parse(c) : []; }
+function wuerfeMerken_(v, neu) {
+  if (!neu.length || !wurfSekunden_()) return;
+  const alt = wuerfe_().filter((x) => x.v === v.id && !neu.some((y) => y.t === x.t && y.k === x.k));
+  let id = alt.reduce((m, x) => Math.max(m, x.id), Date.now());
+  const l = alt.concat(neu.filter((x) => x.w !== null).map((x) => Object.assign({ id: ++id, v: v.id }, x))).slice(-20);
+  CacheService.getScriptCache().put('wuerfe', JSON.stringify(l), 90);
+}
 // Aussehen des Fernsehers: Figur beim letzten Platz (mann, maedchen oder aus), eigene Farben (leer = Vereinsgrün)
 function aussehen_() {
   const m = /^(#[0-9a-f]{6})\|(#[0-9a-f]{6})\|(#[0-9a-f]{6})$/.exec(props_().getProperty('FARBEN') || '');
-  return { figur: props_().getProperty('FIGUR') || 'mann', farben: m ? { grund: m[1], zeile: m[2], schrift: m[3] } : null };
+  return { figur: props_().getProperty('FIGUR') || 'mann', wurf: wurfSekunden_(), farben: m ? { grund: m[1], zeile: m[2], schrift: m[3] } : null };
 }
 // Was der Fernseher zeigt: „Anzahl|wen“, Anzahl 0 = alle, wen = erste, erste+letzter oder letzte
 const WEN = ['erste', 'erste+letzter', 'letzte'];
@@ -172,7 +183,8 @@ function ansicht_(v) {
 function paket_(a) {
   const v = a.veranstaltung, alle = a.teilnehmer.map((t) => ({ platz: t.platz, nr: t.nr, name: t.name, gesamt: t.gesamt })), u = alle[alle.length - 1];
   return { lage: a.lage, fest: { veranstaltung: v && { name: v.name, datum: v.datum, beendet: v.beendet }, anzahl: alle.length, letzterPlatz: u && u.gesamt < alle[0].gesamt ? u.platz : 0,
-    sieger: v && v.beendet && u ? { namen: alle.filter((t) => t.platz === 1).map((t) => t.name), punkte: alle[0].gesamt } : null, springen: a.springen, aussehen: a.aussehen, logo: Number(props_().getProperty('LOGO') || 0),
+    sieger: v && v.beendet && u ? { namen: alle.filter((t) => t.platz === 1).map((t) => t.name), punkte: alle[0].gesamt } : null, springen: a.springen, aussehen: a.aussehen,
+    wuerfel: a.wuerfel, wuerfe: v && !v.beendet ? wuerfe_().filter((x) => x.v === v.id).map((x) => ({ id: x.id, name: x.name, w: x.w, punkte: x.p })) : [], logo: Number(props_().getProperty('LOGO') || 0),
     runden: a.runden && a.runden.anzahl ? { anzahl: a.runden.anzahl, offen: a.runden.offen } : null },
   // Verborgen: nur die Namen der besten fünf, alphabetisch und ohne Punkte – niemand kann den Stand ablesen
   kandidaten: a.teilnehmer.slice(0, 5).map((t) => t.name).sort((x, y) => x.localeCompare(y)),
@@ -183,7 +195,7 @@ function oeffentlich_(p) {
   return Object.assign({ verborgen: zu, kandidaten: zu ? p.kandidaten : [], liste: zu ? [] : p.liste }, p.fest);
 }
 // Die Fernseher fragen oft nach – deshalb kommt die Antwort aus dem schnellen Zwischenspeicher.
-function merken_(p) { const t = JSON.stringify(p); if (t.length < 30000) CacheService.getScriptCache().put('rang4', t, 60); else CacheService.getScriptCache().remove('rang4'); return p; }
+function merken_(p) { const t = JSON.stringify(p); if (t.length < 30000) CacheService.getScriptCache().put('rang5', t, 60); else CacheService.getScriptCache().remove('rang5'); return p; }
 function neuerStand_() { SpreadsheetApp.flush(); const a = ansicht_(aktive_()); merken_(paket_(a)); return { stand: a }; }
 
 /* ================= Sicherungen ================= */
@@ -271,7 +283,7 @@ function tnZeilenLoeschen_(l) {
 
 /* ================= Schnittstelle: [Methode, Muster, geschützt, Funktion] ================= */
 const WEGE = [
-  ['GET', /^rangliste$/, false, () => { const c = CacheService.getScriptCache().get('rang4'); return oeffentlich_(c ? JSON.parse(c) : merken_(paket_(ansicht_(aktive_())))); }],
+  ['GET', /^rangliste$/, false, () => { const c = CacheService.getScriptCache().get('rang5'); return oeffentlich_(c ? JSON.parse(c) : merken_(paket_(ansicht_(aktive_())))); }],
   ['GET', /^logo$/, false, () => ({ bild: (zeilen_('logo')[0] || { z: [] }).z.join('') })],
   ['GET', /^status$/, false, ({ ich }) => ({ eingerichtet: benutzer_().length > 0, codeNoetig: true, benutzer: ich && ich.name })],
   ['POST', /^einrichten$/, false, ({ b }) => {
@@ -295,7 +307,7 @@ const WEGE = [
   }],
   // Sammel-Eingabe: mehrere neue Namen und Ergebnisse auf einmal (die Verwaltung sendet im Hintergrund)
   ['POST', /^eintragen$/, true, ({ b }) => {
-    const v = holeV_(b.v), fehler = [], l = tn_(v.id);
+    const v = holeV_(b.v), fehler = [], l = tn_(v.id), neu = [];
     nichtBeendet_(v);
     (Array.isArray(b.namen) ? b.namen : []).forEach((n) => {
       try {
@@ -308,16 +320,25 @@ const WEGE = [
     });
     (Array.isArray(b.ergebnisse) ? b.ergebnisse : []).forEach((x) => {
       try {
-        const t = holeT_(l, x.id); t.werte = werteNeu_(t.werte, x.werte, v, l);
+        const t = holeT_(l, x.id), vorher = t.werte; t.werte = werteNeu_(vorher, x.werte, v, l);
+        Object.keys(x.werte).forEach((k) => {
+          const w = t.werte[k] === undefined ? null : t.werte[k], p = w === null || w === 'X' ? 0 : v.art === 'knobeln' ? wurf(w) : w;
+          if (w !== vorher[k]) neu.push({ t: t.id, k, name: t.name, w: p ? w : null, p });
+        });
         setzen_('teilnehmer', t.zeile, 5, [gesamt(t.werte, v.art), JSON.stringify(t.werte)]);
       } catch (e) { if (!e.status) throw e; fehler.push(e.message); }
     });
+    if (v.aktiv) wuerfeMerken_(v, neu);
     return Object.assign(neuerStand_(), { fehler });
   }],
   ['PUT', /^anzeige$/, true, ({ b }) => {
     if (!Number.isInteger(b.anzahl) || b.anzahl < 0 || b.anzahl > 200) throw fehler_(400, 'Bitte eine Zahl von 1 bis 200 eingeben.');
     if (WEN.indexOf(b.wen) < 0) throw fehler_(400, 'Bitte auswählen, wer angezeigt wird.');
     props_().setProperty('ANZEIGE', b.anzahl + '|' + b.wen); return neuerStand_();
+  }],
+  ['PUT', /^wurfzeit$/, true, ({ b }) => {
+    if (!Number.isInteger(b.sekunden) || b.sekunden < 0 || b.sekunden > 60) throw fehler_(400, 'Bitte 1 bis 60 Sekunden eingeben.');
+    props_().setProperty('WURFZEIT', String(b.sekunden)); return neuerStand_();
   }],
   ['PUT', /^figur$/, true, ({ b }) => {
     if (['mann', 'maedchen', 'aus'].indexOf(b.figur) < 0) throw fehler_(400, 'Bitte eine Figur auswählen.');

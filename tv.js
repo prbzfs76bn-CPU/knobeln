@@ -210,9 +210,63 @@
       if (!erst && alt[t.nr] !== undefined && alt[t.nr] !== t.gesamt) neue[t.nr] = true;
     });
     var vorher = daten;
+    wuerfeSammeln(vorher, d);
+    // Läuft gerade ein Wurf, leuchten die geänderten Zeilen erst danach auf
+    if (wurfLaeuft) { Object.keys(neue).forEach(function (k) { spaeter[k] = true; }); neue = {}; }
     alt = stand; daten = d; zeichnen(neue);
     if (vorher) feiern(vorher, d);
   }
+
+  /* ---------- Neuer Wurf: Würfel, Name und Punkte groß im Bild ---------- */
+  var wurfNr = 0, wurfListe = [], wurfLaeuft = false, wurfUhr = null, spaeter = {};
+  var ZAEHLT = { 1: 100, 2: 2, 3: 3, 4: 4, 5: 5, 6: 60 };
+  function wuerfeSammeln(vorher, d) {
+    var l = d.wuerfe || [], hoechste = wurfNr;
+    var zeigen = vorher && gleicheRunde(vorher, d) && !istEnde(d) && d.aussehen && d.aussehen.wurf && window.innerWidth >= 760;
+    if (!zeigen) wurfWeg();
+    l.forEach(function (x) { if (x.id > wurfNr) { if (zeigen) wurfListe.push({ d: x, n: d.wuerfel }); hoechste = Math.max(hoechste, x.id); } });
+    wurfNr = hoechste;
+    // Zurückgenommene Eingaben nicht mehr zeigen
+    wurfListe = wurfListe.filter(function (x) { return l.some(function (y) { return y.id === x.d.id; }); });
+    if (wurfListe.length && !wurfLaeuft) wurfZeigen();
+  }
+  function wurfWeg() { clearTimeout(wurfUhr); wurfListe = []; wurfLaeuft = false; spaeter = {}; $('wurf').hidden = true; }
+  // Wurde nur die Gesamtzahl eingetippt: Würfel nur zeigen, wenn genau eine Kombination passt (162 = 1, 6 und 2)
+  function ausZahl(zahl, n) {
+    var gefunden = [];
+    if (!n || n > 6) return '';
+    (function weiter(folge, ab, rest) {
+      if (gefunden.length > 1) return;
+      if (folge.length === n) { if (!rest) gefunden.push(folge); return; }
+      for (var i = ab; i < 6; i++) { var a = '165432'.charAt(i); if (ZAEHLT[a] <= rest) weiter(folge + a, i, rest - ZAEHLT[a]); }
+    }('', 0, zahl));
+    return gefunden.length === 1 ? gefunden[0] : '';
+  }
+  function wuerfelBild(a, i, n) {
+    var m = i - (n - 1) / 2, winkel = n === 1 ? -6 : Math.round(m * 15 + (i % 2 ? -4 : 4)), tief = Math.round(Math.abs(m) * 14), punkte = '';
+    PUNKT[a].forEach(function (p) { punkte += '<circle cx="' + (50 + p[0] * 25) + '" cy="' + (50 + p[1] * 25) + '" r="' + (a === '1' ? 13 : 9) + '"/>'; });
+    return '<div class="stein" style="margin-top:' + tief + '%;-webkit-animation-delay:' + i * 0.13 + 's;animation-delay:' + i * 0.13 + 's"><div style="-webkit-transform:rotate(' + winkel + 'deg);transform:rotate(' + winkel + 'deg)">' +
+      '<svg viewBox="-4 -4 108 112"><rect x="0" y="4" width="100" height="100" rx="19" fill="#000" opacity=".28"/><rect width="100" height="100" rx="19" fill="#d9d5c7"/><rect x="2" y="1" width="96" height="94" rx="18" fill="#fffef9"/>' +
+      '<g fill="' + (a === '1' || a === '6' ? '#b3261a' : '#17211b') + '">' + punkte + '</g></svg></div></div>';
+  }
+  function wurfZeigen() {
+    var x = wurfListe.shift(), kasten = $('wurf');
+    var w = typeof x.d.w === 'string' ? x.d.w : istKnobeln() ? ausZahl(x.d.w, x.n) : '';
+    wurfLaeuft = true;
+    $('w1').innerHTML = w.split('').map(function (a, i) { return wuerfelBild(a, i, w.length); }).join('');
+    $('w1').style.fontSize = Math.min(30, 84 / Math.max(1, w.length)) + 'vmin';
+    $('w1').style.display = w ? '' : 'none';
+    $('w2').textContent = x.d.name; $('w2').style.fontSize = Math.min(15, 220 / Math.max(8, x.d.name.length)) + 'vmin';
+    $('w3').textContent = '+ ' + x.d.punkte + (x.d.punkte === 1 ? ' Punkt' : ' Punkte');
+    kasten.hidden = false; kasten.className = ''; void kasten.offsetWidth; kasten.className = 'auf';
+    // Warten viele Eingaben, geht es schneller weiter, damit der Fernseher nicht hinterherhinkt
+    var s = daten && daten.aussehen ? daten.aussehen.wurf : 5; if (wurfListe.length > 2) s = Math.min(s, 2);
+    wurfUhr = setTimeout(function () {
+      if (wurfListe.length) { wurfZeigen(); return; }
+      var neu = spaeter; wurfWeg(); zeichnen(neu);
+    }, s * 1000);
+  }
+  function istKnobeln() { return !!(daten && daten.runden) || !daten; }
 
   function logoZeigen(b) {
     var i = new Image();

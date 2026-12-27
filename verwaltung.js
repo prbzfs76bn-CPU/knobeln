@@ -597,6 +597,7 @@ async function einstellungen() {
   inhalt.replaceChildren(
     el('div', { class: 'karte' }, el('h2', {}, 'Adresse für den Fernseher'), adr.map((a) => el('p', { class: 'adresse' }, a)), el('p', { class: 'grau' }, 'Im Browser des Fernsehers eingeben, dann „Vollbild“ drücken.')),
     anzeigeKarte(),
+    wurfKarte(),
     figurKarte(),
     farbenKarte(),
     el('div', { class: 'karte' }, el('h2', {}, 'Anzahl der Würfel'), el('p', { class: 'grau', style: 'margin-bottom:12px' }, 'Gilt ab der nächsten Eingabe. Schon eingetragene Ergebnisse bleiben, wie sie sind.'),
@@ -636,6 +637,23 @@ function anzeigeKarte() {
       n ? el('h3', {}, 'Wen?') : '',
       n ? el('div', { class: 'wahl' }, knopf(z.wen === 'erste', 'Die Ersten', setzen(n, 'erste')), knopf(z.wen === 'erste+letzter', 'Die Ersten und den Letzten', setzen(n, 'erste+letzter')), knopf(z.wen === 'letzte', 'Die Letzten', setzen(n, 'letzte'))) : '',
       el('p', { class: 'ergebnissatz' }, 'Der Fernseher zeigt ' + satz + '.'));
+  };
+  zeigen(); return karte;
+}
+function wurfKarte() {
+  const karte = el('div', { class: 'karte' }), feste = [3, 5, 10];
+  let andere = false;
+  const zeigen = () => {
+    const s = stand.aussehen.wurf, eigen = andere || (s > 0 && !feste.includes(s));
+    const setzen = (k, sekunden) => tun(k, async () => { await api('PUT', 'wurfzeit', { sekunden }); andere = false; zeigen(); }, sekunden ? 'Jeder Wurf erscheint ' + sekunden + ' Sekunden' : 'Die Wurf-Anzeige ist aus');
+    const knopf = (an, t, fn) => el('button', { type: 'button', class: an ? 'an' : '', 'aria-pressed': an ? 'true' : 'false', onclick: fn }, t);
+    karte.replaceChildren(el('h2', {}, 'Neuen Wurf groß zeigen'), el('p', { class: 'grau', style: 'margin-bottom:12px' }, 'Nach jeder Eingabe zeigt der Fernseher Würfel, Name und Punkte.'),
+      el('div', { class: 'wahl' }, knopf(!eigen && !s, 'Aus', (e) => setzen(e.currentTarget, 0)), feste.map((x) => knopf(!eigen && s === x, x + ' Sek.', (e) => setzen(e.currentTarget, x))), knopf(eigen, 'Andere Zeit', () => { andere = true; zeigen(); })),
+      eigen ? formular({ class: 'reihe', style: 'margin-top:10px' }, (k, f) => {
+        const x = Number(f.zeit.value);
+        if (!Number.isInteger(x) || x < 1 || x > 60) { meldung('Bitte 1 bis 60 Sekunden eingeben.', true); return; }
+        setzen(k, x);
+      }, el('input', { name: 'zeit', type: 'number', inputmode: 'numeric', min: 1, max: 60, value: s || '', placeholder: 'Sekunden', 'aria-label': 'Sekunden' }), el('button', { class: 'haupt' }, 'Übernehmen')) : '');
   };
   zeigen(); return karte;
 }
