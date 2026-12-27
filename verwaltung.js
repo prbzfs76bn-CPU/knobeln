@@ -559,7 +559,16 @@ async function veranstaltungen() {
     el('div', { class: 'karte' }, el('h2', {}, 'Archiv'),
       archiv.length ? archiv.map((a) => el('div', { class: 'eintrag' },
         el('div', {}, el('strong', {}, a.name), el('div', { class: 'grau' }, tag(a.datum) + ' · ' + a.anzahl + ' Teilnehmer')),
-        el('button', { onclick: (e) => tun(e.currentTarget, () => archivZeigen(a.id)) }, 'Ansehen'))) : el('p', { class: 'grau' }, 'Noch leer.')));
+        el('button', { onclick: (e) => tun(e.currentTarget, () => archivZeigen(a.id)) }, 'Ansehen'),
+        el('button', { type: 'button', class: 'rot', onclick: () => archivLoeschen([a]) }, 'Löschen'))) : el('p', { class: 'grau' }, 'Noch leer.'),
+      archiv.length > 1 ? el('button', { type: 'button', class: 'rot', style: 'width:100%;margin-top:14px', onclick: () => archivLoeschen(archiv) }, 'Ganzes Archiv löschen') : ''));
+}
+function archivLoeschen(l) {
+  const eine = l.length === 1;
+  fragen(eine ? '„' + l[0].name + '“ löschen?' : 'Ganzes Archiv löschen?',
+    (eine ? 'Die Veranstaltung vom ' + tag(l[0].datum) + ' mit ' + l[0].anzahl + ' Teilnehmern wird aus dem Archiv gelöscht.' : 'Alle ' + l.length + ' Veranstaltungen im Archiv werden gelöscht.') +
+    ' Die laufende Veranstaltung bleibt. Vorher wird automatisch eine Sicherung angelegt.', eine ? 'Ja, löschen' : 'Ja, alle löschen',
+    async () => { await api('POST', 'veranstaltungen/loeschen', { ids: l.map((a) => a.id) }); await veranstaltungen(); }, eine ? 'Aus dem Archiv gelöscht' : 'Das Archiv ist leer');
 }
 function umbenennen(v) {
   oeffnen(true, el('h2', {}, 'Veranstaltung ändern'), formular({}, (k, f) => tun(k, async () => {

@@ -441,6 +441,19 @@ const WEGE = [
     if (b.beendet && !tn_(v.id).length) throw fehler_(409, 'Es gibt noch keine Teilnehmer.');
     beenden_(v, b.beendet === true); return neuerStand_();
   }],
+  // Archiv löschen: nie die laufende Veranstaltung, vorher immer eine Sicherung
+  ['POST', /^veranstaltungen\/loeschen$/, true, ({ b }) => {
+    const ids = Array.isArray(b.ids) ? b.ids.map(Number) : [], l = veranstaltungen_().filter((v) => ids.indexOf(v.id) >= 0);
+    if (!l.length) throw fehler_(404, 'Diese Veranstaltung gibt es nicht mehr.');
+    if (l.some((v) => v.aktiv)) throw fehler_(409, 'Die laufende Veranstaltung kann nicht gelöscht werden.');
+    l.forEach((v) => sichern_(v, 'vor Löschen aus dem Archiv'));
+    const weg = alleTn_().filter((t) => l.some((v) => v.id === t.vid));
+    if (weg.length) tnZeilenLoeschen_(weg);
+    const sh = blatt_('veranstaltung');
+    sh.insertRowsAfter(sh.getMaxRows(), l.length);
+    l.sort((x, y) => y.zeile - x.zeile).forEach((v) => sh.deleteRow(v.zeile));
+    return { geloescht: l.length };
+  }],
   ['POST', /^veranstaltungen\/(\d+)\/oeffnen$/, true, ({ m }) => { aktivSetzen_(holeV_(m[1]).id); return neuerStand_(); }],
 
   ['GET', /^einstellungen$/, true, ({ ich }) => ({ ich: ich.id, benutzer: benutzer_().map((u) => ({ id: u.id, name: u.name })), logo: Number(props_().getProperty('LOGO') || 0),
