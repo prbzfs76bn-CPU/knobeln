@@ -161,3 +161,10 @@ footer{position:relative;z-index:4}
 #umlage p{font-size:8vmin}
 #umlage #ustand{font-size:22vmin;color:var(--akzent);white-space:nowrap}
 .klein #umlage #ustand{font-size:15vmin}
+#uoben{margin-left:2vw;padding:.8vh 1.4vw;border:.4vh solid var(--akzent);border-radius:1.4vh;text-align:center;white-space:nowrap;line-height:1.15}
+#uoben[hidden]{display:none}
+#uoben span{display:block;font-size:2.6vh;color:var(--neben)}
+#uoben strong{font-size:4.8vh;color:var(--akzent)}
+.klein #uoben{order:3;margin:8px 0 0 auto;padding:4px 12px;border-width:2px;border-radius:10px}
+.klein #uoben span{font-size:14px}.klein #uoben strong{font-size:20px}
+.klein #runde{width:auto}

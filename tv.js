@@ -218,6 +218,8 @@
     alt = stand; daten = d; zeichnen(neue);
     if (vorher) feiern(vorher, d);
     umlagePruefen(vorher, d.umlage);
+    var oben = typeof d.umlageOben === 'number';
+    $('uoben').hidden = !oben; if (oben) $('uoben').lastChild.textContent = euro(d.umlageOben);
   }
 
   /* ---------- Umlagestand: 10 Sekunden groß, wenn in der Verwaltung darauf getippt wird ---------- */
@@ -227,6 +229,7 @@
     if (!u || u.id <= umlageNr) return;
     umlageNr = u.id;
     if (!vorher) return; // nach dem Neuladen nichts Altes zeigen
+    $('utext').textContent = u.cent > 0 ? 'Es ist noch was in der Umlage!' : 'Die Umlage ist leer!';
     $('ustand').textContent = euro(u.cent); $('umlage').hidden = false;
     clearTimeout(umlageUhr); umlageUhr = setTimeout(function () { $('umlage').hidden = true; }, 10000);
   }
