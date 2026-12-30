@@ -99,6 +99,7 @@ function verbinden() {
   if (live) live.close();
   const t = setInterval(async () => {
     if (document.hidden || !stand) return;
+    if (ansicht === 'umlage' || uWarte.length) umlageHolen();
     const nr = schreibNr;
     const s = await knobel.rufen('GET', 'rangliste').then(JSON.stringify, () => letzter);
     if (s !== letzter && nr === schreibNr) { const erst = !letzter; letzter = s; if (!erst && ansicht === 'ergebnisse') auffrischen(); }
@@ -129,8 +130,8 @@ function zeichnen() {
   app.replaceChildren(el('header', {}, el('div', { class: 'oben' },
     el('div', {}, el('h1', { id: 'vname' }, v ? v.name : 'Knobeln'), el('p', { id: 'vdatum' }, v ? tag(v.datum) : 'Keine laufende Veranstaltung')),
     el('button', { type: 'button', onclick: (e) => tun(e.currentTarget, async () => { knobel.token(''); await start(); }) }, 'Abmelden')),
-  el('nav', {}, reiter('ergebnisse', 'Ergebnisse'), reiter('veranstaltung', 'Veranstaltungen'), reiter('einstellungen', 'Einstellungen'))), inhalt);
-  if (ansicht === 'ergebnisse') ergebnisse(); else if (ansicht === 'veranstaltung') veranstaltungen(); else einstellungen();
+  el('nav', {}, reiter('ergebnisse', 'Ergebnisse'), reiter('umlage', 'Umlage'), reiter('veranstaltung', 'Veranstaltungen'), reiter('einstellungen', 'Einstellungen'))), inhalt);
+  if (ansicht === 'ergebnisse') ergebnisse(); else if (ansicht === 'umlage') umlage(); else if (ansicht === 'veranstaltung') veranstaltungen(); else einstellungen();
 }
 
 // ---------- Ergebnisse ----------
@@ -729,5 +730,96 @@ function benutzerFenster() {
 function passwortFenster() {
   oeffnen(true, el('h2', {}, 'Passwort ändern'), formular({}, (k, f) => tun(k, async () => { await api('PUT', 'passwort', { alt: f.alt.value, neu: f.neu.value }); schliessen(); }, 'Passwort geändert'),
     eingabe('alt', 'Bisheriges Passwort', { type: 'password', autocomplete: 'current-password' }), eingabe('neu', 'Neues Passwort (mindestens 4 Zeichen)', { type: 'password', autocomplete: 'new-password' }), el('div', { class: 'knoepfe' }, el('button', { class: 'haupt' }, 'Speichern'), abbrechen())));
+}
+
+
+// ---------- Umlage: eigene kleine Kasse, unabhängig vom Knobeln ----------
+// Buchungen gelten sofort und gehen im Hintergrund an Google. Sie überstehen Neuladen und Funklöcher.
+const U_LAGER = 'knobel-umlage';
+let uDaten = null, uWarte = [], uSendet = false, uMenge = 1, uZeigen = null, uFehler = false;
+try { const g = JSON.parse(localStorage.getItem(U_LAGER)); if (Array.isArray(g)) uWarte = g; } catch { /* leer anfangen */ }
+const uMerken = () => { try { localStorage.setItem(U_LAGER, JSON.stringify(uWarte)); } catch { /* geht auch ohne */ } };
+const euro = (c) => (c / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+function centAus(text) {
+  let t = String(text).replace(/[\s€]/g, '');
+  if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+  if (!/^\d{1,5}(\.\d{1,2})?$/.test(t) || !Number(t)) throw new Error('Bitte einen Betrag eingeben, zum Beispiel 5 oder 2,50.');
+  return Math.round(Number(t) * 100);
+}
+function uNeu(d) { uDaten = d; uWarte = uWarte.filter((x) => !d.buchungen.some((y) => y.s === x.s)); uMerken(); if (uZeigen) uZeigen(); }
+async function umlageHolen() {
+  if (uWarte.length) { uSenden(); return; }
+  const nr = schreibNr;
+  try { const d = await api('GET', 'umlage'); if (nr === schreibNr && !uSendet && !uWarte.length) uNeu(d); } catch (e) { if (!uDaten) meldung(e.message, true); }
+}
+function buchen(text, menge, cent) {
+  uWarte.push({ s: Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12) + 'x', text, menge, cent });
+  uMerken(); if (uZeigen) uZeigen(); uSenden();
+}
+async function uSenden() {
+  if (uSendet || !uWarte.length) return;
+  uSendet = true;
+  const l = uWarte.slice(0, 200);
+  try {
+    const d = await api('POST', 'umlage/buchen', { l });
+    uWarte = uWarte.filter((x) => !l.includes(x)); uFehler = false; uNeu(d);
+  } catch (e) {
+    if (e.status === 400) { uWarte = uWarte.filter((x) => !l.includes(x)); uMerken(); meldung(e.message, true); } else uFehler = true;
+    if (uZeigen) uZeigen();
+    if (e.status === 401) { uSendet = false; return; }
+  }
+  uSendet = false;
+  if (uWarte.length) setTimeout(uSenden, uFehler ? 3000 : 0);
+}
+const uGesichert = async () => { for (let i = 0; i < 60 && uWarte.length; i++) await new Promise((ok) => setTimeout(ok, 200)); if (uWarte.length) throw new Error('Es wird noch gespeichert. Bitte einen Moment warten.'); };
+function umlage() {
+  uMenge = 1;
+  const kopf = el('div', { class: 'karte ukopf' }), artikel = el('div', { class: 'uartikel' }), liste = el('div', { class: 'karte' });
+  const menge = el('input', { inputmode: 'numeric', maxlength: 3, value: 1, autocomplete: 'off', 'aria-label': 'Menge', onfocus: (e) => e.target.select(), oninput: () => { uMenge = Number(menge.value); zeichneArtikel(); } });
+  const mengeSetzen = (n) => { uMenge = Math.min(999, Math.max(1, n || 1)); menge.value = uMenge; zeichneArtikel(); };
+  const mengeOk = () => { if (!Number.isInteger(uMenge) || uMenge < 1 || uMenge > 999) { menge.focus(); throw new Error('Bitte bei der Menge eine Zahl eingeben.'); } return uMenge; };
+  const verkaufen = (a) => { try { const m = mengeOk(); buchen(a.name, m, -a.cent * m); meldung(m + ' × ' + a.name + ': ' + euro(a.cent * m) + ' abgezogen'); mengeSetzen(1); } catch (e) { meldung(e.message, true); } };
+  function zeichneArtikel() {
+    const l = uDaten ? uDaten.artikel : [];
+    artikel.replaceChildren(...(l.length ? l.map((a) => el('button', { type: 'button', class: 'haupt', onclick: () => verkaufen(a) }, el('strong', {}, (uMenge > 1 ? uMenge + ' × ' : '') + a.name), el('span', {}, euro(a.cent * (uMenge > 1 ? uMenge : 1))))) : [el('p', { class: 'grau' }, 'Noch keine Artikel. Lege zuerst an, was verkauft wird und was es kostet.')]));
+  }
+  uZeigen = () => {
+    if (ansicht !== 'umlage' || !kopf.isConnected) { uZeigen = null; return; }
+    const w = uWarte, st = uDaten.stand + w.reduce((s, x) => s + x.cent, 0);
+    const ein = uDaten.ein + w.reduce((s, x) => s + Math.max(0, x.cent), 0);
+    kopf.replaceChildren(el('div', {}, el('p', { class: 'grau' }, 'Noch in der Umlage'), el('p', { class: 'ustand' + (st < 0 ? ' minus' : '') }, euro(st)),
+      el('p', { class: 'grau' }, 'Eingesammelt ' + euro(ein) + ' · Verkauft ' + euro(ein - st))),
+    el('button', { type: 'button', onclick: (e) => tun(e.currentTarget, async () => { await uGesichert(); uNeu(await api('POST', 'umlage/zeigen')); }, 'Der Stand erscheint 10 Sekunden auf dem Fernseher') }, 'Auf dem Fernseher zeigen'),
+    uFehler && w.length ? el('p', { class: 'warn', style: 'width:100%' }, 'Keine Verbindung. ' + w.length + ' Buchungen werden nachgesendet.') : '');
+    zeichneArtikel();
+    const l = w.slice().reverse().concat(uDaten.buchungen).slice(0, 10);
+    liste.replaceChildren(el('h2', {}, 'Letzte Buchungen'), ...(l.length ? l.map((x) => el('div', { class: 'eintrag' },
+      el('div', {}, el('strong', {}, (x.menge > 1 ? x.menge + ' × ' : '') + x.text), el('div', { class: 'grau' }, x.zeit ? x.zeit.slice(-5) + ' Uhr' : 'wird gespeichert …')),
+      el('strong', { class: x.cent < 0 ? 'minus' : 'plus' }, (x.cent > 0 ? '+ ' : '− ') + euro(Math.abs(x.cent))),
+      x.id ? el('button', { type: 'button', onclick: () => fragen('Buchung rückgängig machen?', (x.menge > 1 ? x.menge + ' × ' : '') + x.text + ', ' + euro(Math.abs(x.cent)), 'Ja, rückgängig', async () => uNeu(await api('DELETE', 'umlage/' + x.id)), 'Rückgängig gemacht') }, 'Rückgängig') : '')) : [el('p', { class: 'grau' }, 'Noch nichts gebucht.')]),
+    l.length ? el('button', { type: 'button', class: 'rot', style: 'width:100%;margin-top:14px', onclick: () => fragen('Neue Umlage beginnen?', 'Der Stand von ' + euro(st) + ' und alle Buchungen werden abgeschlossen, es geht bei 0 € los. Artikel und Preise bleiben.', 'Ja, neu beginnen', async () => { await uGesichert(); uNeu(await api('POST', 'umlage/neu')); }, 'Neue Umlage begonnen') }, 'Neue Umlage beginnen') : '');
+  };
+  const betrag = (knopf, fn) => formular({ class: 'reihe' }, (k, f) => { try { fn(centAus(f.betrag.value)); f.betrag.value = ''; f.betrag.blur(); } catch (e) { meldung(e.message, true); f.betrag.focus(); } },
+    el('input', { name: 'betrag', inputmode: 'decimal', autocomplete: 'off', placeholder: 'Betrag in €', 'aria-label': 'Betrag in Euro' }), el('button', { class: 'haupt' }, knopf));
+  inhalt.replaceChildren(kopf,
+    el('div', { class: 'karte' }, el('h2', {}, 'Von den Gästen eingesammelt'), betrag('Eintragen', (c) => { buchen('Eingesammelt', 1, c); meldung(euro(c) + ' eingetragen'); })),
+    el('div', { class: 'karte' }, el('h2', {}, 'Verkauft'),
+      el('div', { class: 'umenge' }, el('span', {}, 'Menge'), el('button', { type: 'button', 'aria-label': 'Weniger', onclick: () => mengeSetzen(uMenge - 1) }, '−'), menge, el('button', { type: 'button', 'aria-label': 'Mehr', onclick: () => mengeSetzen(uMenge + 1) }, '+')),
+      artikel, el('button', { type: 'button', style: 'width:100%;margin:12px 0 18px', onclick: () => artikelAendern() }, 'Artikel und Preise ändern'),
+      el('h3', {}, 'Anderer Betrag'), betrag('Abziehen', (c) => { buchen('Verkauf', 1, -c); meldung(euro(c) + ' abgezogen'); })), liste);
+  if (uDaten) uZeigen();
+  umlageHolen();
+}
+function artikelAendern() {
+  const box = el('div', {});
+  const zeile = (a) => { const z = el('div', { class: 'uzeile' }, el('input', { name: 'aname', maxlength: 30, value: a ? a.name : '', placeholder: 'Artikel, z. B. Bier', autocomplete: 'off', 'aria-label': 'Artikel' }), el('input', { name: 'apreis', inputmode: 'decimal', value: a ? euro(a.cent).replace(/\s€/, '') : '', placeholder: 'Preis €', autocomplete: 'off', 'aria-label': 'Preis in Euro' }), el('button', { type: 'button', class: 'rot', 'aria-label': 'Artikel entfernen', onclick: () => z.remove() }, '✕')); return z; };
+  const l = uDaten ? uDaten.artikel : [];
+  box.append(...(l.length ? l.map(zeile) : [zeile(), zeile()]));
+  oeffnen(true, el('h2', {}, 'Artikel und Preise'), formular({}, (k) => tun(k, async () => {
+    const neu = [...box.children].map((z) => ({ name: z.children[0].value.trim(), preis: z.children[1].value.trim() })).filter((x) => x.name || x.preis);
+    neu.forEach((x) => { if (!x.name || !x.preis) throw new Error('Bitte bei jedem Artikel Name und Preis eingeben.'); });
+    uNeu(await api('PUT', 'umlage/artikel', { artikel: neu.map((x) => ({ name: x.name, cent: centAus(x.preis) })) })); schliessen();
+  }, 'Gespeichert'), box, el('button', { type: 'button', style: 'width:100%;margin-bottom:16px', onclick: () => { const z = zeile(); box.append(z); z.children[0].focus(); } }, '+ Artikel'),
+  el('div', { class: 'knoepfe' }, el('button', { class: 'haupt' }, 'Speichern'), el('button', { type: 'button', onclick: schliessen }, 'Abbrechen'))));
 }
 start();

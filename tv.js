@@ -217,6 +217,18 @@
     if (wurfLaeuft) { Object.keys(neue).forEach(function (k) { spaeter[k] = true; }); neue = {}; }
     alt = stand; daten = d; zeichnen(neue);
     if (vorher) feiern(vorher, d);
+    umlagePruefen(vorher, d.umlage);
+  }
+
+  /* ---------- Umlagestand: 10 Sekunden groß, wenn in der Verwaltung darauf getippt wird ---------- */
+  var umlageNr = 0, umlageUhr = null;
+  function euro(c) { var a = Math.abs(c), ct = String(a % 100); return (c < 0 ? '- ' : '') + String(Math.floor(a / 100)).replace(/\B(?=(\d{3})+$)/g, '.') + ',' + (ct.length < 2 ? '0' : '') + ct + ' €'; }
+  function umlagePruefen(vorher, u) {
+    if (!u || u.id <= umlageNr) return;
+    umlageNr = u.id;
+    if (!vorher) return; // nach dem Neuladen nichts Altes zeigen
+    $('ustand').textContent = euro(u.cent); $('umlage').hidden = false;
+    clearTimeout(umlageUhr); umlageUhr = setTimeout(function () { $('umlage').hidden = true; }, 10000);
   }
 
   /* ---------- Neuer Wurf: in der Zeile der Person oder als großes Feld im Vordergrund ---------- */
@@ -580,7 +592,7 @@
   // Neue Fassung der App: Die Anzeige lädt sich dann von selbst neu
   function fassung(text) { var m = /tv\.js\?v=(\d+)/.exec(text); return m ? m[1] : ''; }
   setInterval(function () {
-    if (document.hidden || wurfLaeuft || zw.length || !$('sieg').hidden) return;
+    if (document.hidden || wurfLaeuft || zw.length || !$('umlage').hidden || !$('sieg').hidden) return;
     var x = new XMLHttpRequest(); x.open('GET', location.pathname + '?t=' + Date.now());
     x.onload = function () { var neu = x.status === 200 && fassung(x.responseText); if (neu && Number(neu) > Number(fassung(document.documentElement.innerHTML))) location.reload(); };
     x.send();

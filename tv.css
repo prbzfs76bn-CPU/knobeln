@@ -153,3 +153,11 @@ footer{position:relative;z-index:4}
 .klein .zeile.hatwurf{height:112px !important;padding-bottom:54px;z-index:2;box-shadow:inset 0 0 0 3px #fff}
 .klein .zw{top:56px;bottom:6px;left:14px;right:12px}
 .klein #extra{left:14px;right:14px;bottom:14px;font-size:21px}
+
+/* Umlagestand */
+#umlage{position:fixed;top:0;left:0;right:0;bottom:0;z-index:6;display:flex;align-items:center;justify-content:center;text-align:center;background:rgba(0,0,0,.6)}
+#umlage[hidden]{display:none}
+#umlage div{width:86vw;padding:6vmin 3vw;background:var(--grund);border:1vmin solid var(--akzent);border-radius:4vmin;animation:herein .35s ease-out;font-weight:800;line-height:1.15}
+#umlage p{font-size:8vmin}
+#umlage #ustand{font-size:22vmin;color:var(--akzent);white-space:nowrap}
+.klein #umlage #ustand{font-size:15vmin}

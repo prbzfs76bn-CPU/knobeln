@@ -66,6 +66,7 @@ const BLATT = {
   benutzer: ['Benutzer', ['ID', 'Name', 'Salz', 'Passwort']],
   sicherung: ['Sicherungen', ['ID', 'Zeit', 'Grund', 'Veranstaltung', 'Daten']],
   logo: ['Logo', ['Teile']],
+  umlage: ['Umlage', ['ID', 'Zeit', 'Text', 'Menge', 'Cent', 'Schluessel', 'Abgeschlossen']],
 };
 const STUECK = 45000; // eine Zelle fasst höchstens 50.000 Zeichen
 const props_ = () => PropertiesService.getScriptProperties();
@@ -81,14 +82,15 @@ function vorbereiten_() {
   const p = props_();
   if (p.getProperty('SCHEMA') === '1') return;
   const ss = SpreadsheetApp.create('Knobel-App – Daten'), erstes = ss.getSheets()[0];
-  Object.keys(BLATT).forEach((k) => {
-    const [name, kopf] = BLATT[k], sh = ss.insertSheet(name);
-    sh.getRange(1, 1, sh.getMaxRows(), sh.getMaxColumns()).setNumberFormat('@'); // alles als Text
-    sh.getRange(1, 1, 1, kopf.length).setValues([kopf]).setFontWeight('bold');
-    sh.setFrozenRows(1);
-  });
+  Object.keys(BLATT).forEach((k) => blattAnlegen_(ss, k));
   ss.deleteSheet(erstes);
   p.setProperties({ SS_ID: ss.getId(), GEHEIM: Utilities.getUuid() + Utilities.getUuid(), CODE: String(100000 + parseInt(Utilities.getUuid().slice(0, 8), 16) % 900000), ZAEHLER: '0', SCHEMA: '1' });
+}
+function blattAnlegen_(ss, k) {
+  const [name, kopf] = BLATT[k], sh = ss.insertSheet(name);
+  sh.getRange(1, 1, sh.getMaxRows(), sh.getMaxColumns()).setNumberFormat('@'); // alles als Text
+  sh.getRange(1, 1, 1, kopf.length).setValues([kopf]).setFontWeight('bold');
+  sh.setFrozenRows(1);
 }
 function mitSperre_(fn) {
   const l = LockService.getScriptLock();
@@ -196,8 +198,24 @@ function oeffentlich_(p) {
   const d = Object.assign({ verborgen: zu, kandidaten: zu ? p.kandidaten : [], liste: zu ? [] : p.liste }, p.fest);
   // Verborgen: Der einzelne Wurf darf erscheinen, die Gesamtzahl nicht
   if (zu) d.wuerfe = d.wuerfe.map((x) => ({ id: x.id, nr: x.nr, name: x.name, w: x.w, punkte: x.punkte }));
+  // Umlagestand: nur kurz öffentlich, nachdem in der Verwaltung auf „Auf dem Fernseher zeigen“ getippt wurde
+  const u = CacheService.getScriptCache().get('umlage');
+  d.umlage = u ? JSON.parse(u) : null;
   return d;
 }
+
+/* ================= Umlage: eigene Kasse, unabhängig von den Veranstaltungen. Beträge in Cent, + eingesammelt, - verkauft ================= */
+function umlageZeilen_() {
+  if (!blatt_('umlage')) return [];
+  return zeilen_('umlage').filter((x) => String(x.z[6]) !== '1').map(({ zeile, z }) => ({ zeile, id: Number(z[0]), zeit: String(z[1]), text: String(z[2]), menge: Number(z[3]), cent: Number(z[4]), s: String(z[5]) }));
+}
+function umlage_() {
+  const l = umlageZeilen_(), summe = (f) => l.filter(f).reduce((s, x) => s + x.cent, 0);
+  return { stand: summe(() => true), ein: summe((x) => x.cent > 0), aus: -summe((x) => x.cent < 0), artikel: JSON.parse(props_().getProperty('UMLAGE_ARTIKEL') || '[]'),
+    buchungen: l.slice(-50).reverse().map((x) => ({ id: x.id, zeit: x.zeit, text: x.text, menge: x.menge, cent: x.cent, s: x.s })) };
+}
+const centOk_ = (c) => Number.isInteger(c) && c !== 0 && Math.abs(c) <= 10000000;
+
 // Die Fernseher fragen oft nach – deshalb kommt die Antwort aus dem schnellen Zwischenspeicher.
 function merken_(p) { const t = JSON.stringify(p); if (t.length < 30000) CacheService.getScriptCache().put('rang7', t, 60); else CacheService.getScriptCache().remove('rang7'); return p; }
 function neuerStand_() { SpreadsheetApp.flush(); CacheService.getScriptCache().put('schreibzeit', Date.now() + '-' + Math.random(), 300); const a = ansicht_(aktive_()); merken_(paket_(a)); return { stand: a }; }
@@ -362,6 +380,33 @@ const WEGE = [
     if (Number.isInteger(b.sekunden) && b.sekunden > 0 && b.sekunden <= 60) props_().setProperty('WURFZEIT', String(b.sekunden));
     return neuerStand_();
   }],
+  ['GET', /^umlage$/, true, () => umlage_()],
+  ['POST', /^umlage\/buchen$/, true, ({ b }) => {
+    const l = Array.isArray(b.l) ? b.l.slice(0, 200) : [];
+    l.forEach((x) => { if (!x || !centOk_(x.cent) || !Number.isInteger(x.menge) || x.menge < 1 || x.menge > 999 || !/^[\w-]{8,60}$/.test(String(x.s))) throw fehler_(400, 'Bitte einen gültigen Betrag eingeben.'); });
+    if (!blatt_('umlage')) blattAnlegen_(ss_(), 'umlage');
+    // Jede Buchung hat einen eigenen Schlüssel: Kommt sie nach einem Funkloch doppelt an, zählt sie nur einmal
+    const da = {}; zeilen_('umlage').forEach((x) => { da[String(x.z[5])] = true; });
+    l.forEach((x) => {
+      if (da[x.s]) return; da[x.s] = true;
+      anhaengen_('umlage', [neueId_(), Utilities.formatDate(new Date(), 'Europe/Berlin', 'dd.MM.yyyy HH:mm'), text_(x.text, 'Text', 40), x.menge, x.cent, x.s, '']);
+    });
+    SpreadsheetApp.flush(); return umlage_();
+  }],
+  ['DELETE', /^umlage\/(\d+)$/, true, ({ m }) => {
+    const x = finde_(umlageZeilen_(), m[1], 'Diese Buchung gibt es nicht mehr.');
+    // Zeile bleibt mit dem Vermerk stehen, damit nichts spurlos verschwindet
+    setzen_('umlage', x.zeile, 3, [x.text + ' (rückgängig)']); setzen_('umlage', x.zeile, 7, ['1']);
+    SpreadsheetApp.flush(); return umlage_();
+  }],
+  ['PUT', /^umlage\/artikel$/, true, ({ b }) => {
+    const l = Array.isArray(b.artikel) ? b.artikel : [];
+    if (l.length > 30) throw fehler_(400, 'Höchstens 30 Artikel.');
+    const neu = l.map((x) => { if (!centOk_(x.cent) || x.cent < 0) throw fehler_(400, 'Bitte bei jedem Artikel einen Preis eingeben.'); return { name: text_(x.name, 'Artikel', 30), cent: x.cent }; });
+    props_().setProperty('UMLAGE_ARTIKEL', JSON.stringify(neu)); return umlage_();
+  }],
+  ['POST', /^umlage\/neu$/, true, () => { umlageZeilen_().forEach((x) => setzen_('umlage', x.zeile, 7, ['1'])); SpreadsheetApp.flush(); return umlage_(); }],
+  ['POST', /^umlage\/zeigen$/, true, () => { const u = umlage_(); CacheService.getScriptCache().put('umlage', JSON.stringify({ id: Date.now(), cent: u.stand }), 60); return u; }],
   ['PUT', /^figur$/, true, ({ b }) => {
     if (['mann', 'maedchen', 'aus'].indexOf(b.figur) < 0) throw fehler_(400, 'Bitte eine Figur auswählen.');
     props_().setProperty('FIGUR', b.figur); return neuerStand_();
