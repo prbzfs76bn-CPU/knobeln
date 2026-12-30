@@ -66,7 +66,7 @@ const BLATT = {
   benutzer: ['Benutzer', ['ID', 'Name', 'Salz', 'Passwort']],
   sicherung: ['Sicherungen', ['ID', 'Zeit', 'Grund', 'Veranstaltung', 'Daten']],
   logo: ['Logo', ['Teile']],
-  umlage: ['Umlage', ['ID', 'Zeit', 'Text', 'Menge', 'Cent', 'Schluessel', 'Abgeschlossen']],
+  umlage: ['Umlage', ['ID', 'Zeit', 'Text', 'Menge', 'Cent', 'Schluessel', 'Abgeschlossen', 'Ohne Umlage (Cent)']],
 };
 const STUECK = 45000; // eine Zelle fasst höchstens 50.000 Zeichen
 const props_ = () => PropertiesService.getScriptProperties();
@@ -208,14 +208,15 @@ function oeffentlich_(p) {
 /* ================= Umlage: eigene Kasse, unabhängig von den Veranstaltungen. Beträge in Cent, + eingesammelt, - verkauft ================= */
 function umlageZeilen_() {
   if (!blatt_('umlage')) return [];
-  return zeilen_('umlage').filter((x) => String(x.z[6]) !== '1').map(({ zeile, z }) => ({ zeile, id: Number(z[0]), zeit: String(z[1]), text: String(z[2]), menge: Number(z[3]), cent: Number(z[4]), s: String(z[5]) }));
+  return zeilen_('umlage').filter((x) => String(x.z[6]) !== '1').map(({ zeile, z }) => ({ zeile, id: Number(z[0]), zeit: String(z[1]), text: String(z[2]), menge: Number(z[3]), cent: Number(z[4]), s: String(z[5]), wert: Number(z[7]) || 0 }));
 }
 function umlage_() {
   const l = umlageZeilen_(), summe = (f) => l.filter(f).reduce((s, x) => s + x.cent, 0);
+  // Cent 0 = Artikel, der nicht aus der Umlage bezahlt wird; was er gekostet hat, steht in „wert“.
   // Menge unter 0 = Verkauf zurückgenommen, das zählt nicht als eingesammelt
-  const verkauft = {}; l.forEach((x) => { if (x.cent < 0 || x.menge < 0) verkauft[x.text] = (verkauft[x.text] || 0) + x.menge; });
-  return { rest: summe(() => true), ein: summe((x) => x.cent > 0 && x.menge > 0), verkauft, zaehler: zaehler_(verkauft), oben: props_().getProperty('UMLAGE_OBEN') === '1', spruch: props_().getProperty('UMLAGE_SPRUCH') === '1', grenze: Number(props_().getProperty('UMLAGE_GRENZE')) || 2000, artikel: JSON.parse(props_().getProperty('UMLAGE_ARTIKEL') || '[]'),
-    buchungen: l.slice(-50).reverse().map((x) => ({ id: x.id, zeit: x.zeit, text: x.text, menge: x.menge, cent: x.cent, s: x.s })) };
+  const verkauft = {}; l.forEach((x) => { if (x.cent <= 0 || x.menge < 0) verkauft[x.text] = (verkauft[x.text] || 0) + x.menge; });
+  return { rest: summe(() => true), ohne: l.reduce((s, x) => s + x.wert, 0), ein: summe((x) => x.cent > 0 && x.menge > 0), verkauft, zaehler: zaehler_(verkauft), oben: props_().getProperty('UMLAGE_OBEN') === '1', spruch: props_().getProperty('UMLAGE_SPRUCH') === '1', grenze: Number(props_().getProperty('UMLAGE_GRENZE')) || 2000, artikel: JSON.parse(props_().getProperty('UMLAGE_ARTIKEL') || '[]'),
+    buchungen: l.slice(-50).reverse().map((x) => ({ id: x.id, zeit: x.zeit, text: x.text, menge: x.menge, cent: x.cent, s: x.s, wert: x.wert })) };
 }
 // Was der Fernseher von der Umlage wissen darf: Stand (nur wenn eingeschaltet) und ob sie knapp oder leer ist (nur mit Sprüchen)
 function umlageObenMerken_(u) {
@@ -228,7 +229,7 @@ function umlageOben_() { const c = CacheService.getScriptCache().get('uoben2'); 
 function zaehler_(anfang) { const p = props_().getProperty('UMLAGE_ZAEHLER'); return p === null ? anfang || umlage_().zaehler : JSON.parse(p); }
 function zaehlen_(l, richtung) {
   const z = zaehler_();
-  l.forEach((x) => { if (x.cent < 0 || x.menge < 0) z[x.text] = Math.max(0, (z[x.text] || 0) + richtung * x.menge); });
+  l.forEach((x) => { if (x.cent <= 0 || x.menge < 0) z[x.text] = Math.max(0, (z[x.text] || 0) + richtung * x.menge); });
   props_().setProperty('UMLAGE_ZAEHLER', JSON.stringify(z));
 }
 function umlageNeu_() { const u = umlage_(); umlageObenMerken_(u); return u; }
@@ -401,14 +402,15 @@ const WEGE = [
   ['GET', /^umlage$/, true, () => umlage_()],
   ['POST', /^umlage\/buchen$/, true, ({ b }) => {
     const l = Array.isArray(b.l) ? b.l.slice(0, 200) : [];
-    l.forEach((x) => { if (!x || !centOk_(x.cent) || !Number.isInteger(x.menge) || !x.menge || Math.abs(x.menge) > 999 || (x.menge < 0 && x.cent < 0) || !/^[\w-]{8,60}$/.test(String(x.s))) throw fehler_(400, 'Bitte einen gültigen Betrag eingeben.'); });
+    l.forEach((x) => { const w = x && x.wert === undefined ? 0 : x && x.wert;
+      if (!x || !(x.cent === 0 ? Number.isInteger(w) && Math.abs(w) <= 10000000 && w * x.menge >= 0 : centOk_(x.cent) && w === 0) || !Number.isInteger(x.menge) || !x.menge || Math.abs(x.menge) > 999 || (x.menge < 0 && x.cent < 0) || !/^[\w-]{8,60}$/.test(String(x.s))) throw fehler_(400, 'Bitte einen gültigen Betrag eingeben.'); });
     if (!blatt_('umlage')) blattAnlegen_(ss_(), 'umlage');
     // Jede Buchung hat einen eigenen Schlüssel: Kommt sie nach einem Funkloch doppelt an, zählt sie nur einmal
     const da = {}; zeilen_('umlage').forEach((x) => { da[String(x.z[5])] = true; });
     const neu = l.filter((x) => { if (da[x.s]) return false; da[x.s] = true; return true; }).map((x) => Object.assign({}, x, { text: text_(x.text, 'Text', 40) }));
     zaehlen_(neu, 1);
     neu.forEach((x) => {
-      anhaengen_('umlage', [neueId_(), Utilities.formatDate(new Date(), 'Europe/Berlin', 'dd.MM.yyyy HH:mm'), x.text, x.menge, x.cent, x.s, '']);
+      anhaengen_('umlage', [neueId_(), Utilities.formatDate(new Date(), 'Europe/Berlin', 'dd.MM.yyyy HH:mm'), x.text, x.menge, x.cent, x.s, '', x.cent === 0 ? x.wert || 0 : '']);
     });
     SpreadsheetApp.flush(); return umlageNeu_();
   }],
@@ -422,7 +424,7 @@ const WEGE = [
   ['PUT', /^umlage\/artikel$/, true, ({ b }) => {
     const l = Array.isArray(b.artikel) ? b.artikel : [];
     if (l.length > 30) throw fehler_(400, 'Höchstens 30 Artikel.');
-    const neu = l.map((x) => { if (!centOk_(x.cent) || x.cent < 0) throw fehler_(400, 'Bitte bei jedem Artikel einen Preis eingeben.'); return { name: text_(x.name, 'Artikel', 30), cent: x.cent }; });
+    const neu = l.map((x) => { const ohne = x.umlage === false; if (!(ohne && x.cent === 0) && (!centOk_(x.cent) || x.cent < 0)) throw fehler_(400, 'Bitte bei jedem Artikel einen Preis eingeben.'); return { name: text_(x.name, 'Artikel', 30), cent: x.cent, umlage: !ohne }; });
     props_().setProperty('UMLAGE_ARTIKEL', JSON.stringify(neu)); return umlageNeu_();
   }],
   ['POST', /^umlage\/zaehler$/, true, ({ b }) => { const z = zaehler_(); z[String(b.name)] = 0; props_().setProperty('UMLAGE_ZAEHLER', JSON.stringify(z)); return umlageNeu_(); }],

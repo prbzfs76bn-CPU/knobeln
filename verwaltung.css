@@ -181,17 +181,39 @@ dialog .ergebnis.warn{font-size:20px;color:var(--rot);line-height:38px}
 .uoben{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:16px;padding-top:14px;border-top:1px solid var(--rand);font-weight:700}
 .theke{display:grid;gap:14px;margin-bottom:18px}
 .uposten{display:grid;grid-template-columns:3fr 1fr;gap:8px 12px}
-.uposten button{touch-action:manipulation;-webkit-user-select:none;user-select:none;border-radius:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:120px;padding:10px;overflow-wrap:anywhere}
-.uposten b{font-size:36px;line-height:1.1}.uposten button span{font-size:18px;font-weight:600}
+.uposten>button{touch-action:manipulation;-webkit-user-select:none;user-select:none;border-radius:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:120px;padding:10px;overflow-wrap:anywhere}
+.uposten b{font-size:36px;line-height:1.1}.uposten>button span{font-size:18px;font-weight:600}
 .uposten .uminus{background:#fff;color:#a3221c;border:3px solid #a3221c}.uminus b{font-size:52px;line-height:.9}
-.uposten .zahl{grid-column:1/-1;text-align:center;font-size:20px;font-weight:700}
-.theke.eins button{min-height:230px}.theke.eins .uplus b{font-size:60px}.theke.eins .uplus span{font-size:22px}.theke.eins .uminus b{font-size:80px}
+.ufuss{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;background:#fff;border:1px solid var(--rand);border-radius:16px;padding:10px 16px;font-size:18px;font-weight:700}
+.ufuss .zahl{font-size:22px}
+.uschalter .wahl{flex-wrap:nowrap}
+.uschalter{display:flex;align-items:center;gap:12px;font-weight:600}
+.uposten .uplus.ohne{background:#1f4e79;border-color:#1f4e79}
+.uhaken{grid-column:1/-1;display:flex;align-items:center;gap:12px;font-size:18px;margin:0 0 12px;min-height:44px}
+.uzeile .uhaken input{width:28px;height:28px;min-height:0;flex:none;margin:0}
+.theke.eins .uposten>button{min-height:230px}.theke.eins .uplus b{font-size:60px}.theke.eins .uplus span{font-size:22px}.theke.eins .uminus b{font-size:80px}
 .uplus:active,.uminus:active{transform:scale(.97)}
-.uplus.tipp{animation:utipp .3s ease-out}
+.uplus.tipp:not(.ohne){animation:utipp .3s ease-out}
+@keyframes utippo{0%{background:#4b8fc9}100%{background:#1f4e79}}
+.uplus.ohne.tipp{animation:utippo .3s ease-out}
 @keyframes utipp{0%{background:#3fae6b}100%{background:var(--gruen)}}
 .umehr summary{font-weight:700;font-size:20px;cursor:pointer;min-height:32px}
-.umenge select{flex:1;min-width:150px}.umenge select[hidden]{display:none}
+.umenge select{flex:1;min-width:150px;min-height:64px;padding:8px 12px;font:inherit;font-weight:700;border:2px solid var(--rand);border-radius:12px;background:#fff;color:inherit}.umenge select[hidden]{display:none}
 .umenge input{font-size:26px;font-weight:700;min-height:64px}.umenge button{min-height:64px;font-size:20px}
 .uzeile{display:grid;grid-template-columns:1fr 104px 54px;gap:8px;margin-bottom:10px}
 .uzeile input{min-width:0;width:100%}.uzeile button{padding:0}
-@media(max-width:600px){nav{gap:2px}nav button{flex:1 1 auto;font-size:12.5px;padding:8px 2px;letter-spacing:-.02em}.theke.eins button{min-height:190px}.theke.eins .uplus b{font-size:42px}.uposten b{font-size:28px}.uposten button span,.theke.eins .uplus span{font-size:16px}.ukopf>button,.reihe>button.haupt{width:100%}}
+@media(max-width:600px){nav{gap:2px}nav button{flex:1 1 auto;font-size:12.5px;padding:8px 2px;letter-spacing:-.02em}.theke.eins .uposten>button{min-height:190px}.theke.eins .uplus b{font-size:42px}.uposten b{font-size:28px}.uposten>button span,.theke.eins .uplus span{font-size:16px}.ukopf>button,.reihe>button.haupt{width:100%}}
+
+/* Blick auf den Fernseher */
+.okn{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+header button.an#tvknopf{background:#fff;color:var(--gruen)}
+#schirm{position:sticky;top:0;z-index:5;background:#0b1410;box-shadow:0 3px 14px rgba(0,0,0,.35)}
+#schirm[hidden]{display:none}
+#schirm .bild{position:relative;overflow:hidden;margin:auto}
+#schirm iframe{position:absolute;left:0;top:0;width:1280px;height:720px;border:0;transform-origin:0 0;pointer-events:none}
+#schirm .leiste{display:flex;gap:8px;justify-content:center;padding:7px 10px}
+#schirm .leiste button{min-height:44px;padding:6px 14px;font-size:16px;background:transparent;color:#fff;border-color:#7fa58e}
+#schirm .leiste button.an{background:#fff;color:var(--gruen)}
+#schirm.gross{position:fixed;left:0;right:0;top:0;bottom:0;display:flex;flex-direction:column;justify-content:space-between}
+.nurtv,.nurtv body{overflow:hidden}
+@media(max-width:600px){.ufuss{padding:10px 12px}.uschalter{width:100%;justify-content:space-between}.uschalter .wahl{flex:none;width:auto}.uschalter .wahl button{min-width:58px;flex:none}header .oben{gap:8px}.okn{gap:6px}header .okn button{padding:6px 10px;font-size:16px}#schirm .leiste button{padding:6px 9px;font-size:14.5px}}

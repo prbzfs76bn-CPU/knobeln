@@ -123,13 +123,36 @@ function auffrischen() {
 
 // ---------- Rahmen ----------
 let inhalt;
+// ---------- Blick auf den Fernseher: oben über der Verwaltung (geteilt) oder ganz groß ----------
+// Es ist dieselbe Seite wie auf dem Fernseher, immer im Fernseher-Format gezeichnet und passend verkleinert.
+let schirmArt = '';
+const SCHIRM = document.getElementById('schirm'), TV_B = 1280, TV_H = 720;
+function schirm(art) {
+  schirmArt = art;
+  const k = document.getElementById('tvknopf'); if (k) k.className = art ? 'an' : '';
+  document.documentElement.classList.toggle('nurtv', art === 'gross');
+  SCHIRM.className = art; SCHIRM.hidden = !art;
+  if (!art) { SCHIRM.replaceChildren(); return; }
+  if (!SCHIRM.firstChild) SCHIRM.append(el('div', { class: 'bild' }, el('iframe', { src: './', title: 'Bild vom Fernseher', tabindex: '-1', scrolling: 'no', onload: (e) => { try { e.target.contentDocument.getElementById('vollbild').style.display = 'none'; } catch { /* nicht schlimm */ } } })), el('div', { class: 'leiste' }));
+  const knopf = (id, t) => el('button', { type: 'button', class: art === id ? 'an' : '', onclick: () => schirm(id) }, t);
+  SCHIRM.lastChild.replaceChildren(knopf('geteilt', 'Geteiltes Bild'), knopf('gross', 'Nur Fernseher'), el('button', { type: 'button', onclick: () => schirm('') }, art === 'gross' ? 'Zurück zur Verwaltung' : 'Schließen'));
+  schirmPassen();
+}
+function schirmPassen() {
+  if (!schirmArt) return;
+  const leiste = SCHIRM.lastChild.offsetHeight, b = document.documentElement.clientWidth, h = window.innerHeight;
+  const z = Math.min(b / TV_B, (schirmArt === 'gross' ? h - leiste : h * 0.42 - leiste) / TV_H), bild = SCHIRM.firstChild;
+  bild.style.width = Math.floor(TV_B * z) + 'px'; bild.style.height = Math.floor(TV_H * z) + 'px'; bild.firstChild.style.transform = 'scale(' + z + ')';
+}
+window.addEventListener('resize', schirmPassen);
 function zeichnen() {
   const v = stand.veranstaltung;
   const reiter = (id, t) => el('button', { type: 'button', class: ansicht === id ? 'an' : '', onclick: () => { ansicht = id; tun(null, id === 'ergebnisse' ? laden : async () => zeichnen()); } }, t);
   inhalt = el('main');
   app.replaceChildren(el('header', {}, el('div', { class: 'oben' },
     el('div', {}, el('h1', { id: 'vname' }, v ? v.name : 'Knobeln'), el('p', { id: 'vdatum' }, v ? tag(v.datum) : 'Keine laufende Veranstaltung')),
-    el('button', { type: 'button', onclick: (e) => tun(e.currentTarget, async () => { knobel.token(''); await start(); }) }, 'Abmelden')),
+    el('div', { class: 'okn' }, el('button', { type: 'button', id: 'tvknopf', class: schirmArt ? 'an' : '', onclick: () => schirm(schirmArt ? '' : 'geteilt') }, 'Fernseher'),
+      el('button', { type: 'button', onclick: (e) => tun(e.currentTarget, async () => { schirm(''); knobel.token(''); await start(); }) }, 'Abmelden'))),
   el('nav', {}, reiter('ergebnisse', 'Ergebnisse'), reiter('umlage', 'Umlage'), reiter('veranstaltung', 'Veranstaltungen'), reiter('einstellungen', 'Einstellungen'))), inhalt);
   if (ansicht === 'ergebnisse') ergebnisse(); else if (ansicht === 'umlage') umlage(); else if (ansicht === 'veranstaltung') veranstaltungen(); else einstellungen();
 }
@@ -752,8 +775,10 @@ async function umlageHolen() {
   const nr = schreibNr;
   try { const d = await api('GET', 'umlage'); if (nr === schreibNr && !uSendet && !uWarte.length) uNeu(d); } catch (e) { if (!uDaten) meldung(e.message, true); }
 }
-function buchen(text, menge, cent) {
-  uWarte.push({ s: Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12) + 'x', text, menge, cent });
+// Verkauf eines Artikels; ohne Umlage wird nur gezählt, der Wert steht daneben
+const artikelBuchen = (a, n) => (a.umlage === false ? buchen(a.name, n, 0, a.cent * n) : buchen(a.name, n, -a.cent * n));
+function buchen(text, menge, cent, wert) {
+  uWarte.push({ s: Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12) + 'x', text, menge, cent, wert: wert || 0 });
   uMerken(); if (uZeigen) uZeigen(); uSenden();
 }
 async function uSenden() {
@@ -775,30 +800,33 @@ const uGesichert = async () => { for (let i = 0; i < 60 && uWarte.length; i++) a
 function umlage() {
   const kopf = el('div', { class: 'karte' }), theke = el('div', { class: 'theke' }), liste = el('div', { class: 'karte' });
   const mal = (n, t) => (Math.abs(n) > 1 ? Math.abs(n) + ' × ' : '') + t;
-  let gebaut = '', zeilen = [];
+  let gebaut = '', zeilen = []; let artikelKnopf = null;
   // Die großen Knöpfe bleiben stehen und bekommen nur neue Zahlen, damit beim schnellen Tippen nichts verloren geht
   function thekeBauen() {
     const l = uDaten.artikel, k = JSON.stringify(l);
     if (k === gebaut) return;
     gebaut = k; theke.className = 'theke' + (l.length === 1 ? ' eins' : '');
     zeilen = l.map((a) => {
-      const zahl = el('span', { class: 'zahl' }), minus = el('button', { type: 'button', class: 'uminus', 'aria-label': a.name + ' zurücknehmen', onclick: () => { if (verkauft(a.name) < 1) { meldung('Es ist kein ' + a.name + ' zum Zurücknehmen da.', true); return; } buchen(a.name, -1, a.cent); meldung('1 × ' + a.name + ' zurückgenommen'); } }, el('b', {}, '−'), el('span', {}, 'zurück'));
-      const plus = el('button', { type: 'button', class: 'haupt uplus', onclick: () => { buchen(a.name, 1, -a.cent); plus.classList.remove('tipp'); void plus.offsetWidth; plus.classList.add('tipp'); } }, el('b', {}, '+ 1 ' + a.name), el('span', {}, 'verkauft, ' + euro(a.cent) + ' von der Umlage ab'));
-      return { a, zahl, box: el('div', { class: 'uposten' }, plus, minus, zahl) };
+      const zahl = el('span', { class: 'zahl' }), minus = el('button', { type: 'button', class: 'uminus', 'aria-label': a.name + ' zurücknehmen', onclick: () => { if (verkauft(a.name) < 1) { meldung('Es ist kein ' + a.name + ' zum Zurücknehmen da.', true); return; } artikelBuchen(a, -1); meldung('1 × ' + a.name + ' zurückgenommen'); } }, el('b', {}, '−'), el('span', {}, 'zurück'));
+      const plus = el('button', { type: 'button', class: 'haupt uplus' + (a.umlage === false ? ' ohne' : ''), onclick: () => { artikelBuchen(a, 1); plus.classList.remove('tipp'); void plus.offsetWidth; plus.classList.add('tipp'); } }, el('b', {}, '+ 1 ' + a.name), el('span', {}, a.umlage === false ? 'verkauft' + (a.cent ? ', ' + euro(a.cent) : '') + ', nicht aus der Umlage' : 'verkauft, ' + euro(a.cent) + ' von der Umlage ab'));
+      const um = (an, t) => el('button', { type: 'button', class: (a.umlage !== false) === an ? 'an' : '', 'aria-pressed': (a.umlage !== false) === an ? 'true' : 'false', onclick: (e) => { if ((a.umlage !== false) !== an) tun(e.currentTarget, async () => { if (an && !a.cent) throw new Error('Bitte zuerst einen Preis für ' + a.name + ' eingeben.'); await uGesichert(); uNeu(await api('PUT', 'umlage/artikel', { artikel: uDaten.artikel.map((x) => (x.name === a.name ? { ...x, umlage: an } : x)) })); }, a.name + (an ? ' geht jetzt von der Umlage ab' : ' geht nicht mehr von der Umlage ab')); } }, t);
+      return { a, zahl, box: el('div', { class: 'uposten' }, plus, minus, el('div', { class: 'ufuss' }, zahl, el('div', { class: 'uschalter' }, el('span', {}, 'Von der Umlage abziehen'), el('div', { class: 'wahl' }, um(true, 'An'), um(false, 'Aus'))))) };
     });
     theke.replaceChildren(...(l.length ? zeilen.map((z) => z.box) : [el('div', { class: 'karte' }, el('p', { class: 'grau', style: 'margin-bottom:12px' }, 'Lege zuerst an, was verkauft wird und was es kostet.'), el('button', { type: 'button', class: 'haupt', style: 'width:100%', onclick: () => artikelAendern() }, 'Artikel anlegen'))]));
     auswahl.replaceChildren(...l.map((a, i) => el('option', { value: i }, a.name + ' (' + euro(a.cent) + ')')));
-    mengeBox.hidden = !l.length; auswahl.hidden = l.length < 2;
+    mengeBox.hidden = artikelKnopf.hidden = !l.length; auswahl.hidden = l.length < 2;
   }
-  const verkauft = (name) => ((uDaten.verkauft || {})[name] || 0) + uWarte.reduce((s, x) => s + (x.text === name && (x.cent < 0 || x.menge < 0) ? x.menge : 0), 0);
+  const verkauft = (name) => ((uDaten.verkauft || {})[name] || 0) + uWarte.reduce((s, x) => s + (x.text === name && (x.cent <= 0 || x.menge < 0) ? x.menge : 0), 0);
   uZeigen = () => {
     if (ansicht !== 'umlage' || !kopf.isConnected) { uZeigen = null; return; }
     const w = uWarte, st = uDaten.rest + w.reduce((s, x) => s + x.cent, 0);
     const ein = uDaten.ein + w.reduce((s, x) => s + (x.cent > 0 && x.menge > 0 ? x.cent : 0), 0);
+    const ohne = (uDaten.ohne || 0) + w.reduce((s, x) => s + (x.wert || 0), 0);
     const oben = (an, t) => el('button', { type: 'button', class: uDaten.oben === an ? 'an' : '', 'aria-pressed': uDaten.oben === an ? 'true' : 'false', onclick: (e) => { if (uDaten.oben !== an) tun(e.currentTarget, async () => { await uGesichert(); uNeu(await api('PUT', 'umlage/oben', { an })); }, an ? 'Der Stand steht jetzt oben auf dem Fernseher' : 'Der Stand ist vom Fernseher weg'); } }, t);
     const spruch = (an, daten, t, text) => el('button', { type: 'button', class: an ? 'an' : '', 'aria-pressed': an ? 'true' : 'false', onclick: (e) => { if (!an) tun(e.currentTarget, async () => { await uGesichert(); uNeu(await api('PUT', 'umlage/spruch', daten)); }, text); } }, t);
     kopf.replaceChildren(el('div', { class: 'ukopf' }, el('div', {}, el('p', { class: 'grau' }, 'Noch in der Umlage'), el('p', { class: 'ustand' + (st < 0 ? ' minus' : '') }, euro(st)),
-      el('p', { class: 'grau' }, 'Eingesammelt ' + euro(ein) + ' · Verkauft ' + euro(ein - st))),
+      el('p', { class: 'grau' }, 'Eingesammelt ' + euro(ein) + ' · Verkauft ' + euro(ein - st)),
+      ohne ? el('p', { class: 'grau' }, 'Ohne Umlage verkauft ' + euro(ohne)) : ''),
     el('button', { type: 'button', onclick: (e) => tun(e.currentTarget, async () => { await uGesichert(); uNeu(await api('POST', 'umlage/zeigen')); }, 'Erscheint 10 Sekunden groß auf dem Fernseher') }, 'Groß auf dem Fernseher zeigen')),
     el('div', { class: 'uoben' }, el('span', {}, 'Stand oben auf dem Fernseher'), el('div', { class: 'wahl' }, oben(true, 'An'), oben(false, 'Aus'))),
     el('div', { class: 'uoben' }, el('span', {}, 'Sprüche, wenn die Umlage zu Ende geht'), el('div', { class: 'wahl' }, spruch(uDaten.spruch, { an: true }, 'An', 'Die Sprüche sind an'), spruch(!uDaten.spruch, { an: false }, 'Aus', 'Die Sprüche sind aus'))),
@@ -809,8 +837,8 @@ function umlage() {
     const l = w.slice().reverse().concat(uDaten.buchungen).slice(0, 8);
     liste.replaceChildren(el('h2', {}, 'Letzte Buchungen'), ...(l.length ? l.map((x) => el('div', { class: 'eintrag' },
       el('div', {}, el('strong', {}, mal(x.menge, x.text) + (x.menge < 0 ? ' zurück' : '')), el('div', { class: 'grau' }, x.zeit ? x.zeit.slice(-5) + ' Uhr' : 'wird gespeichert …')),
-      el('strong', { class: x.cent < 0 ? 'minus' : 'plus' }, (x.cent > 0 ? '+ ' : '− ') + euro(Math.abs(x.cent))),
-      x.id ? el('button', { type: 'button', onclick: () => fragen('Buchung rückgängig machen?', mal(x.menge, x.text) + (x.menge < 0 ? ' zurück' : '') + ', ' + euro(Math.abs(x.cent)), 'Ja, rückgängig', async () => uNeu(await api('DELETE', 'umlage/' + x.id)), 'Rückgängig gemacht') }, 'Rückgängig') : '')) : [el('p', { class: 'grau' }, 'Noch nichts gebucht.')]),
+      x.cent ? el('strong', { class: x.cent < 0 ? 'minus' : 'plus' }, (x.cent > 0 ? '+ ' : '− ') + euro(Math.abs(x.cent))) : el('span', { class: 'grau' }, 'ohne Umlage'),
+      x.id ? el('button', { type: 'button', onclick: () => fragen('Buchung rückgängig machen?', mal(x.menge, x.text) + (x.menge < 0 ? ' zurück' : '') + ', ' + (x.cent ? euro(Math.abs(x.cent)) : 'ohne Umlage'), 'Ja, rückgängig', async () => uNeu(await api('DELETE', 'umlage/' + x.id)), 'Rückgängig gemacht') }, 'Rückgängig') : '')) : [el('p', { class: 'grau' }, 'Noch nichts gebucht.')]),
     l.length ? el('button', { type: 'button', class: 'rot', style: 'width:100%;margin-top:14px', onclick: () => fragen('Neue Umlage beginnen?', 'Der Stand von ' + euro(st) + ' und alle Buchungen werden abgeschlossen, es geht bei 0 € los. Artikel und Preise bleiben.', 'Ja, neu beginnen', async () => { await uGesichert(); uNeu(await api('POST', 'umlage/neu')); }, 'Neue Umlage begonnen') }, 'Neue Umlage beginnen') : '');
   };
   const betrag = (knopf, fn) => formular({ class: 'reihe' }, (k, f) => { try { fn(centAus(f.betrag.value)); f.betrag.value = ''; f.betrag.blur(); } catch (e) { meldung(e.message, true); f.betrag.focus(); } },
@@ -819,25 +847,27 @@ function umlage() {
   const mengeBox = el('div', { class: 'karte umenge', hidden: true }, el('h2', {}, 'Mehrere auf einmal'), formular({ class: 'reihe' }, (k, f) => {
     const n = Number(f.menge.value), a = uDaten.artikel[Number(auswahl.value)];
     if (!Number.isInteger(n) || n < 1 || n > 999) { meldung('Bitte eine Menge von 1 bis 999 eingeben.', true); f.menge.focus(); return; }
-    buchen(a.name, n, -a.cent * n); meldung(n + ' × ' + a.name + ': ' + euro(a.cent * n) + ' abgezogen'); f.menge.value = ''; f.menge.blur();
+    artikelBuchen(a, n); meldung(n + ' × ' + a.name + (a.umlage === false ? ' gezählt, nicht aus der Umlage' : ': ' + euro(a.cent * n) + ' abgezogen')); f.menge.value = ''; f.menge.blur();
   }, el('input', { name: 'menge', inputmode: 'numeric', maxlength: 3, autocomplete: 'off', enterkeyhint: 'done', placeholder: 'Menge, z. B. 10', 'aria-label': 'Menge' }), auswahl, el('button', { class: 'haupt' }, 'Verkauft')));
-  inhalt.replaceChildren(theke, mengeBox, kopf,
+  artikelKnopf = el('button', { type: 'button', style: 'width:100%;margin-bottom:18px', onclick: () => artikelAendern() }, 'Artikel anlegen oder ändern');
+  inhalt.replaceChildren(theke, artikelKnopf, mengeBox, kopf,
     el('div', { class: 'karte' }, el('h2', {}, 'Von den Gästen eingesammelt'), betrag('Eintragen', (c) => { buchen('Eingesammelt', 1, c); meldung(euro(c) + ' eingetragen'); })),
-    el('details', { class: 'karte umehr' }, el('summary', {}, 'Mehr: anderer Betrag, Preise'),
-      el('h3', {}, 'Anderer Betrag'), betrag('Abziehen', (c) => { buchen('Verkauf', 1, -c); meldung(euro(c) + ' abgezogen'); }),
-      el('button', { type: 'button', style: 'width:100%;margin-top:18px', onclick: () => artikelAendern() }, 'Artikel und Preise ändern')), liste);
+    el('details', { class: 'karte umehr' }, el('summary', {}, 'Mehr: anderer Betrag'),
+      el('h3', {}, 'Anderer Betrag'), betrag('Abziehen', (c) => { buchen('Verkauf', 1, -c); meldung(euro(c) + ' abgezogen'); })), liste);
   if (uDaten) uZeigen();
   umlageHolen();
 }
 function artikelAendern() {
   const box = el('div', {});
-  const zeile = (a) => { const z = el('div', { class: 'uzeile' }, el('input', { name: 'aname', maxlength: 30, value: a ? a.name : '', placeholder: 'Artikel, z. B. Bier', autocomplete: 'off', 'aria-label': 'Artikel' }), el('input', { name: 'apreis', inputmode: 'decimal', value: a ? euro(a.cent).replace(/\s€/, '') : '', placeholder: 'Preis €', autocomplete: 'off', 'aria-label': 'Preis in Euro' }), el('button', { type: 'button', class: 'rot', 'aria-label': 'Artikel entfernen', onclick: () => z.remove() }, '✕')); return z; };
+  const zeile = (a) => { const z = el('div', { class: 'uzeile' }, el('input', { name: 'aname', maxlength: 30, value: a ? a.name : '', placeholder: 'Artikel, z. B. Bier', autocomplete: 'off', 'aria-label': 'Artikel' }), el('input', { name: 'apreis', inputmode: 'decimal', value: a ? euro(a.cent).replace(/\s€/, '') : '', placeholder: 'Preis €', autocomplete: 'off', 'aria-label': 'Preis in Euro' }), el('button', { type: 'button', class: 'rot', 'aria-label': 'Artikel entfernen', onclick: () => z.remove() }, '✕'),
+    el('label', { class: 'uhaken' }, el('input', { type: 'checkbox', name: 'aumlage', checked: !a || a.umlage !== false }), 'Von der Umlage abziehen')); return z; };
   const l = uDaten ? uDaten.artikel : [];
   box.append(...(l.length ? l.map(zeile) : [zeile(), zeile()]));
   oeffnen(true, el('h2', {}, 'Artikel und Preise'), formular({}, (k) => tun(k, async () => {
-    const neu = [...box.children].map((z) => ({ name: z.children[0].value.trim(), preis: z.children[1].value.trim() })).filter((x) => x.name || x.preis);
-    neu.forEach((x) => { if (!x.name || !x.preis) throw new Error('Bitte bei jedem Artikel Name und Preis eingeben.'); });
-    uNeu(await api('PUT', 'umlage/artikel', { artikel: neu.map((x) => ({ name: x.name, cent: centAus(x.preis) })) })); schliessen();
+    const neu = [...box.children].map((z) => ({ name: z.children[0].value.trim(), preis: z.children[1].value.trim(), umlage: z.querySelector('[type=checkbox]').checked })).filter((x) => x.name || x.preis);
+    neu.forEach((x) => { if (!x.name || (!x.preis && x.umlage)) throw new Error('Bitte bei jedem Artikel Name und Preis eingeben.'); });
+    if (new Set(neu.map((x) => x.name)).size < neu.length) throw new Error('Ein Artikel steht doppelt da.');
+    uNeu(await api('PUT', 'umlage/artikel', { artikel: neu.map((x) => ({ name: x.name, cent: !x.umlage && /^0*([.,]0*)?$/.test(x.preis.replace(/[\s€]/g, '')) ? 0 : centAus(x.preis), umlage: x.umlage })) })); schliessen();
   }, 'Gespeichert'), box, el('button', { type: 'button', style: 'width:100%;margin-bottom:16px', onclick: () => { const z = zeile(); box.append(z); z.children[0].focus(); } }, '+ Artikel'),
   el('div', { class: 'knoepfe' }, el('button', { class: 'haupt' }, 'Speichern'), el('button', { type: 'button', onclick: schliessen }, 'Abbrechen'))));
 }
