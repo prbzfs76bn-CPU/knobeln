@@ -67,6 +67,7 @@ const BLATT = {
   sicherung: ['Sicherungen', ['ID', 'Zeit', 'Grund', 'Veranstaltung', 'Daten']],
   logo: ['Logo', ['Teile']],
   umlage: ['Umlage', ['ID', 'Zeit', 'Text', 'Menge', 'Cent', 'Schluessel', 'Abgeschlossen', 'Ohne Umlage (Cent)']],
+  abrechnung: ['Abrechnungen', ['ID', 'Datum', 'Name', 'Daten']],
 };
 const STUECK = 45000; // eine Zelle fasst höchstens 50.000 Zeichen
 const props_ = () => PropertiesService.getScriptProperties();
@@ -206,10 +207,23 @@ function oeffentlich_(p) {
 }
 
 /* ================= Umlage: eigene Kasse, unabhängig von den Veranstaltungen. Beträge in Cent, + eingesammelt, - verkauft ================= */
-function umlageZeilen_() {
+// Spalte „Abgeschlossen“: leer = laufende Umlage, U = frühere Umlage, noch nicht abgerechnet, A = abgerechnet, 1 = rückgängig gemacht
+function umlageZeilen_(auchFruehere) {
   if (!blatt_('umlage')) return [];
-  return zeilen_('umlage').filter((x) => String(x.z[6]) !== '1').map(({ zeile, z }) => ({ zeile, id: Number(z[0]), zeit: String(z[1]), text: String(z[2]), menge: Number(z[3]), cent: Number(z[4]), s: String(z[5]), wert: Number(z[7]) || 0 }));
+  return zeilen_('umlage').filter((x) => String(x.z[6]) === '' || (auchFruehere && String(x.z[6]) === 'U')).map(({ zeile, z }) => ({ zeile, id: Number(z[0]), zeit: String(z[1]), text: String(z[2]), menge: Number(z[3]), cent: Number(z[4]), s: String(z[5]), wert: Number(z[7]) || 0 }));
 }
+// Endabrechnung über alles seit dem letzten Abschluss, auch über mehrere Umlagen
+function abrechnung_() {
+  const l = umlageZeilen_(true), preise = JSON.parse(props_().getProperty('UMLAGE_ARTIKEL') || '[]'), je = {};
+  const ein = l.reduce((s, x) => s + (x.cent > 0 && x.menge > 0 ? x.cent : 0), 0), ohne = l.reduce((s, x) => s + x.wert, 0), rest = l.reduce((s, x) => s + x.cent, 0);
+  l.forEach((x) => { if (x.cent > 0 && x.menge > 0) return; const a = je[x.text] = je[x.text] || { name: x.text, menge: 0, verkauf: 0 }; a.menge += x.menge; a.verkauf += x.wert - x.cent; });
+  const artikel = Object.keys(je).map((n) => { const p = preise.find((x) => x.name === n), ek = p && Number.isInteger(p.ek) ? p.ek : null; return Object.assign(je[n], { ek, einkauf: ek === null ? 0 : ek * je[n].menge }); }).filter((a) => a.menge || a.verkauf);
+  const einkauf = artikel.reduce((s, a) => s + a.einkauf, 0);
+  // Was noch in der Umlage steckt, ist nicht verdient
+  return { ein, ohne, eingenommen: ein + ohne, rest, einkauf, verdient: ein + ohne - Math.max(0, rest) - einkauf, artikel, leer: !l.length };
+}
+function abrechnungen_() { return blatt_('abrechnung') ? zeilen_('abrechnung').map(({ zeile, z }) => ({ zeile, id: Number(z[0]), datum: alsTag_(z[1]), name: String(z[2]), daten: JSON.parse(z[3]) })) : []; }
+const archivListe_ = () => abrechnungen_().reverse().map((x) => ({ id: x.id, datum: x.datum, name: x.name, daten: x.daten }));
 function umlage_() {
   const l = umlageZeilen_(), summe = (f) => l.filter(f).reduce((s, x) => s + x.cent, 0);
   // Cent 0 = Artikel, der nicht aus der Umlage bezahlt wird; was er gekostet hat, steht in „wert“.
@@ -424,11 +438,25 @@ const WEGE = [
   ['PUT', /^umlage\/artikel$/, true, ({ b }) => {
     const l = Array.isArray(b.artikel) ? b.artikel : [];
     if (l.length > 30) throw fehler_(400, 'Höchstens 30 Artikel.');
-    const neu = l.map((x) => { const ohne = x.umlage === false; if (!(ohne && x.cent === 0) && (!centOk_(x.cent) || x.cent < 0)) throw fehler_(400, 'Bitte bei jedem Artikel einen Preis eingeben.'); return { name: text_(x.name, 'Artikel', 30), cent: x.cent, umlage: !ohne }; });
+    const neu = l.map((x) => { const ohne = x.umlage === false; if (!(ohne && x.cent === 0) && (!centOk_(x.cent) || x.cent < 0)) throw fehler_(400, 'Bitte bei jedem Artikel einen Preis eingeben.'); const ek = x.ek === undefined || x.ek === null ? null : x.ek; if (ek !== null && !(Number.isInteger(ek) && ek >= 0 && ek <= 10000000)) throw fehler_(400, 'Bitte einen gültigen Einkaufspreis eingeben.'); return { name: text_(x.name, 'Artikel', 30), cent: x.cent, umlage: !ohne, ek }; });
     props_().setProperty('UMLAGE_ARTIKEL', JSON.stringify(neu)); return umlageNeu_();
   }],
   ['POST', /^umlage\/zaehler$/, true, ({ b }) => { const z = zaehler_(); z[String(b.name)] = 0; props_().setProperty('UMLAGE_ZAEHLER', JSON.stringify(z)); return umlageNeu_(); }],
-  ['POST', /^umlage\/neu$/, true, () => { zaehlen_([], 1); umlageZeilen_().forEach((x) => setzen_('umlage', x.zeile, 7, ['1'])); SpreadsheetApp.flush(); return umlageNeu_(); }],
+  ['POST', /^umlage\/neu$/, true, () => { zaehlen_([], 1); umlageZeilen_().forEach((x) => setzen_('umlage', x.zeile, 7, ['U'])); SpreadsheetApp.flush(); return umlageNeu_(); }],
+  ['GET', /^umlage\/abrechnung$/, true, () => ({ jetzt: abrechnung_(), archiv: archivListe_() })],
+  ['POST', /^umlage\/abschluss$/, true, ({ b }) => {
+    const name = text_(b.name, 'Name', 60), d = abrechnung_();
+    if (d.leer) throw fehler_(409, 'Es gibt noch nichts abzurechnen.');
+    if (!blatt_('abrechnung')) blattAnlegen_(ss_(), 'abrechnung');
+    zaehlen_([], 1);
+    anhaengen_('abrechnung', [neueId_(), Utilities.formatDate(new Date(), 'Europe/Berlin', 'yyyy-MM-dd'), name, JSON.stringify(d)]);
+    umlageZeilen_(true).forEach((x) => setzen_('umlage', x.zeile, 7, ['A']));
+    SpreadsheetApp.flush(); return umlageNeu_();
+  }],
+  ['DELETE', /^umlage\/abrechnung\/(\d+)$/, true, ({ m }) => {
+    const x = finde_(abrechnungen_(), m[1], 'Diese Abrechnung gibt es nicht mehr.'), sh = blatt_('abrechnung');
+    sh.insertRowsAfter(sh.getMaxRows(), 1); sh.deleteRow(x.zeile); SpreadsheetApp.flush(); return {};
+  }],
   ['PUT', /^umlage\/spruch$/, true, ({ b }) => {
     if (typeof b.an === 'boolean') props_().setProperty('UMLAGE_SPRUCH', b.an ? '1' : '0');
     if (centOk_(b.grenze) && b.grenze > 0) props_().setProperty('UMLAGE_GRENZE', String(b.grenze));

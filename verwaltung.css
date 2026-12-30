@@ -189,7 +189,7 @@ dialog .ergebnis.warn{font-size:20px;color:var(--rot);line-height:38px}
 .uschalter .wahl{flex-wrap:nowrap}
 .uschalter{display:flex;align-items:center;gap:12px;font-weight:600}
 .uposten .uplus.ohne{background:#1f4e79;border-color:#1f4e79}
-.uhaken{grid-column:1/-1;display:flex;align-items:center;gap:12px;font-size:18px;margin:0 0 12px;min-height:44px}
+.uhaken{grid-column:1/-1;display:flex;align-items:center;gap:12px;font-size:18px;margin:0 0 6px;min-height:44px}
 .uzeile .uhaken input{width:28px;height:28px;min-height:0;flex:none;margin:0}
 .theke.eins .uposten>button{min-height:230px}.theke.eins .uplus b{font-size:60px}.theke.eins .uplus span{font-size:22px}.theke.eins .uminus b{font-size:80px}
 .uplus:active,.uminus:active{transform:scale(.97)}
@@ -200,7 +200,16 @@ dialog .ergebnis.warn{font-size:20px;color:var(--rot);line-height:38px}
 .umehr summary{font-weight:700;font-size:20px;cursor:pointer;min-height:32px}
 .umenge select{flex:1;min-width:150px;min-height:64px;padding:8px 12px;font:inherit;font-weight:700;border:2px solid var(--rand);border-radius:12px;background:#fff;color:inherit}.umenge select[hidden]{display:none}
 .umenge input{font-size:26px;font-weight:700;min-height:64px}.umenge button{min-height:64px;font-size:20px}
-.uzeile{display:grid;grid-template-columns:1fr 104px 54px;gap:8px;margin-bottom:10px}
+.uzeile{display:grid;grid-template-columns:1fr 54px;gap:8px;margin-bottom:14px;padding-bottom:4px;border-bottom:1px solid var(--rand)}
+.upreise{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.upreise label{margin:0;font-size:16px}
+.uknoepfe{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.uknoepfe button{flex:1 1 200px}
+.azeile{display:flex;justify-content:space-between;gap:16px;padding:7px 0;font-variant-numeric:tabular-nums}
+.azeile span:last-child{text-align:right;white-space:nowrap}
+.azeile.summe{font-weight:700;border-top:1px solid var(--rand)}
+.azeile.verdient{font-weight:800;font-size:28px;border-top:3px solid var(--gruen);margin-top:4px;color:var(--gruen)}
+.azeile.verdient.minus{color:#a3221c}
 .uzeile input{min-width:0;width:100%}.uzeile button{padding:0}
 @media(max-width:600px){nav{gap:2px}nav button{flex:1 1 auto;font-size:12.5px;padding:8px 2px;letter-spacing:-.02em}.theke.eins .uposten>button{min-height:190px}.theke.eins .uplus b{font-size:42px}.uposten b{font-size:28px}.uposten>button span,.theke.eins .uplus span{font-size:16px}.ukopf>button,.reihe>button.haupt{width:100%}}
 
