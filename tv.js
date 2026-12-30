@@ -218,6 +218,7 @@
     alt = stand; daten = d; zeichnen(neue);
     if (vorher) feiern(vorher, d);
     umlagePruefen(vorher, d.umlage);
+    umlageEndeSetzen(istEnde(d) ? '' : d.umlageEnde || '');
     var oben = typeof d.umlageOben === 'number';
     $('uoben').hidden = !oben; if (oben) $('uoben').lastChild.textContent = euro(d.umlageOben);
   }
@@ -229,9 +230,32 @@
     if (!u || u.id <= umlageNr) return;
     umlageNr = u.id;
     if (!vorher) return; // nach dem Neuladen nichts Altes zeigen
+    $('umlage').className = '';
     $('utext').textContent = u.cent > 0 ? 'Es ist noch was in der Umlage!' : 'Die Umlage ist leer!';
     $('ustand').textContent = euro(u.cent); $('umlage').hidden = false;
     clearTimeout(umlageUhr); umlageUhr = setTimeout(function () { $('umlage').hidden = true; }, 10000);
+  }
+
+  /* ---------- Sprüche, wenn die Umlage zu Ende geht: sofort und dann alle 2 Minuten, je 8 Sekunden ---------- */
+  var UMLAGE_SPRUECHE = {
+    knapp: ['Die Umlage wird dünn!', 'Man sieht schon den Boden der Kasse!', 'Achtung: Die Umlage läuft auf Reserve!', 'Die Umlage braucht Nachschub!', 'Unser Kassenwart wird langsam nervös!',
+      'Die Umlage hat Durst nach Kleingeld!', 'Letzte Runde für diese Umlage!', 'Wer findet noch einen Schein in der Tasche?', 'Die Kasse klingelt nur noch ganz leise!', 'Bald ist hier Ebbe!'],
+    leer: ['Umlage leer! Wer macht den Anfang?', 'Ebbe in der Kasse!', 'Das war’s! Zeit für eine neue Umlage!', 'In der Kasse wohnt jetzt eine Motte!', 'Nichts mehr drin, nur noch gute Laune!', 'Hut ab! Oder besser: Hut rum!', 'Die Umlage ist im Feierabend!']
+  };
+  var umlageEnde = '', umlageTakt = null, letzterUSpruch = '';
+  function umlageEndeSetzen(ende) {
+    if (ende === umlageEnde) return;
+    umlageEnde = ende; clearTimeout(umlageTakt); umlageSpruchWeg();
+    if (ende) umlageTakt = setTimeout(umlageSpruch, 1500);
+  }
+  function umlageSpruchWeg() { if ($('umlage').className === 'spruch') $('umlage').hidden = true; }
+  function umlageSpruch() {
+    // Ein Wurf oder die Siegerehrung geht vor
+    if (wurfLaeuft || zw.length || !$('sieg').hidden || !$('umlage').hidden) { umlageTakt = setTimeout(umlageSpruch, 2000); return; }
+    var l = UMLAGE_SPRUECHE[umlageEnde], s; do { s = l[zufall(l.length)]; } while (s === letzterUSpruch);
+    letzterUSpruch = s; $('umlage').className = 'spruch'; $('utext').textContent = s; $('ustand').textContent = ''; $('umlage').hidden = false;
+    clearTimeout(umlageUhr); umlageUhr = setTimeout(umlageSpruchWeg, 8000);
+    umlageTakt = setTimeout(umlageSpruch, 120000);
   }
 
   /* ---------- Neuer Wurf: in der Zeile der Person oder als großes Feld im Vordergrund ---------- */
@@ -288,7 +312,7 @@
   function wurfZeigen() {
     var x = wurfListe.shift(), kasten = $('wurf'), w = x.wuerfel;
     if (w.charAt(0) === '?') w = ''; // Augen nicht bekannt: lieber die Zahl ganz groß als falsche Würfel
-    wurfLaeuft = true;
+    wurfLaeuft = true; umlageSpruchWeg();
     $('w1').innerHTML = w.split('').map(function (a, i) { return wuerfelBild(a, i, w.length); }).join('');
     $('w1').style.fontSize = Math.min(21, 72 / Math.max(1, w.length)) + 'vmin';
     $('w1').style.display = w ? '' : 'none';

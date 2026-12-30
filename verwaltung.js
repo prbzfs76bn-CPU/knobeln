@@ -796,10 +796,13 @@ function umlage() {
     const w = uWarte, st = uDaten.rest + w.reduce((s, x) => s + x.cent, 0);
     const ein = uDaten.ein + w.reduce((s, x) => s + (x.cent > 0 && x.menge > 0 ? x.cent : 0), 0);
     const oben = (an, t) => el('button', { type: 'button', class: uDaten.oben === an ? 'an' : '', 'aria-pressed': uDaten.oben === an ? 'true' : 'false', onclick: (e) => { if (uDaten.oben !== an) tun(e.currentTarget, async () => { await uGesichert(); uNeu(await api('PUT', 'umlage/oben', { an })); }, an ? 'Der Stand steht jetzt oben auf dem Fernseher' : 'Der Stand ist vom Fernseher weg'); } }, t);
+    const spruch = (an, daten, t, text) => el('button', { type: 'button', class: an ? 'an' : '', 'aria-pressed': an ? 'true' : 'false', onclick: (e) => { if (!an) tun(e.currentTarget, async () => { await uGesichert(); uNeu(await api('PUT', 'umlage/spruch', daten)); }, text); } }, t);
     kopf.replaceChildren(el('div', { class: 'ukopf' }, el('div', {}, el('p', { class: 'grau' }, 'Noch in der Umlage'), el('p', { class: 'ustand' + (st < 0 ? ' minus' : '') }, euro(st)),
       el('p', { class: 'grau' }, 'Eingesammelt ' + euro(ein) + ' · Verkauft ' + euro(ein - st))),
     el('button', { type: 'button', onclick: (e) => tun(e.currentTarget, async () => { await uGesichert(); uNeu(await api('POST', 'umlage/zeigen')); }, 'Erscheint 10 Sekunden groß auf dem Fernseher') }, 'Groß auf dem Fernseher zeigen')),
     el('div', { class: 'uoben' }, el('span', {}, 'Stand oben auf dem Fernseher'), el('div', { class: 'wahl' }, oben(true, 'An'), oben(false, 'Aus'))),
+    el('div', { class: 'uoben' }, el('span', {}, 'Sprüche, wenn die Umlage zu Ende geht'), el('div', { class: 'wahl' }, spruch(uDaten.spruch, { an: true }, 'An', 'Die Sprüche sind an'), spruch(!uDaten.spruch, { an: false }, 'Aus', 'Die Sprüche sind aus'))),
+    uDaten.spruch ? el('div', { class: 'uoben' }, el('span', {}, 'Sprüche ab'), el('div', { class: 'wahl' }, [10, 20, 30, 50].map((x) => spruch(uDaten.grenze === x * 100, { grenze: x * 100 }, x + ' €', 'Sprüche kommen ab ' + x + ' €')))) : '',
     uFehler && w.length ? el('p', { class: 'warn' }, 'Keine Verbindung. ' + w.length + ' Buchungen werden nachgesendet.') : '');
     thekeBauen();
     zeilen.forEach((z) => { z.zahl.textContent = verkauft(z.a.name) + ' ' + z.a.name + ' verkauft'; });

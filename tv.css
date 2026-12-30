@@ -168,3 +168,5 @@ footer{position:relative;z-index:4}
 .klein #uoben{order:3;margin:8px 0 0 auto;padding:4px 12px;border-width:2px;border-radius:10px}
 .klein #uoben span{font-size:14px}.klein #uoben strong{font-size:20px}
 .klein #runde{width:auto}
+#umlage.spruch #utext{font-size:12vmin;color:var(--akzent)}
+#umlage.spruch #ustand{display:none}

@@ -201,7 +201,7 @@ function oeffentlich_(p) {
   // Umlagestand: nur kurz öffentlich, nachdem in der Verwaltung auf „Auf dem Fernseher zeigen“ getippt wurde
   const u = CacheService.getScriptCache().get('umlage');
   d.umlage = u ? JSON.parse(u) : null;
-  d.umlageOben = umlageOben_();
+  const o = umlageOben_(); d.umlageOben = o.stand; d.umlageEnde = o.ende;
   return d;
 }
 
@@ -214,17 +214,24 @@ function umlage_() {
   const l = umlageZeilen_(), summe = (f) => l.filter(f).reduce((s, x) => s + x.cent, 0);
   // Menge unter 0 = Verkauf zurückgenommen, das zählt nicht als eingesammelt
   const verkauft = {}; l.forEach((x) => { if (x.cent < 0 || x.menge < 0) verkauft[x.text] = (verkauft[x.text] || 0) + x.menge; });
-  return { rest: summe(() => true), ein: summe((x) => x.cent > 0 && x.menge > 0), verkauft, oben: props_().getProperty('UMLAGE_OBEN') === '1', artikel: JSON.parse(props_().getProperty('UMLAGE_ARTIKEL') || '[]'),
+  return { rest: summe(() => true), ein: summe((x) => x.cent > 0 && x.menge > 0), verkauft, zaehler: zaehler_(verkauft), oben: props_().getProperty('UMLAGE_OBEN') === '1', spruch: props_().getProperty('UMLAGE_SPRUCH') === '1', grenze: Number(props_().getProperty('UMLAGE_GRENZE')) || 2000, artikel: JSON.parse(props_().getProperty('UMLAGE_ARTIKEL') || '[]'),
     buchungen: l.slice(-50).reverse().map((x) => ({ id: x.id, zeit: x.zeit, text: x.text, menge: x.menge, cent: x.cent, s: x.s })) };
 }
-// Umlagestand oben auf dem Fernseher (nur wenn eingeschaltet), schnell aus dem Zwischenspeicher
-function umlageObenMerken_(u) { CacheService.getScriptCache().put('uoben', u.oben ? String(u.rest) : 'aus', 300); return u; }
-function umlageOben_() {
-  let c = CacheService.getScriptCache().get('uoben');
-  if (c === null) { const u = umlageObenMerken_(umlage_()); c = u.oben ? String(u.rest) : 'aus'; }
-  return c === 'aus' ? null : Number(c);
+// Was der Fernseher von der Umlage wissen darf: Stand (nur wenn eingeschaltet) und ob sie knapp oder leer ist (nur mit Sprüchen)
+function umlageObenMerken_(u) {
+  const ende = !u.spruch || !u.ein ? '' : u.rest <= 0 ? 'leer' : u.rest <= u.grenze ? 'knapp' : '';
+  const o = { stand: u.oben ? u.rest : null, ende };
+  CacheService.getScriptCache().put('uoben2', JSON.stringify(o), 300); return o;
 }
-function umlageNeu_() { return umlageObenMerken_(umlage_()); }
+function umlageOben_() { const c = CacheService.getScriptCache().get('uoben2'); return c ? JSON.parse(c) : umlageObenMerken_(umlage_()); }
+// Zähler je Artikel (Bier-Zähler): läuft über mehrere Umlagen weiter, bis er zurückgesetzt wird
+function zaehler_(anfang) { const p = props_().getProperty('UMLAGE_ZAEHLER'); return p === null ? anfang || umlage_().zaehler : JSON.parse(p); }
+function zaehlen_(l, richtung) {
+  const z = zaehler_();
+  l.forEach((x) => { if (x.cent < 0 || x.menge < 0) z[x.text] = Math.max(0, (z[x.text] || 0) + richtung * x.menge); });
+  props_().setProperty('UMLAGE_ZAEHLER', JSON.stringify(z));
+}
+function umlageNeu_() { const u = umlage_(); umlageObenMerken_(u); return u; }
 const centOk_ = (c) => Number.isInteger(c) && c !== 0 && Math.abs(c) <= 10000000;
 
 // Die Fernseher fragen oft nach – deshalb kommt die Antwort aus dem schnellen Zwischenspeicher.
@@ -398,14 +405,16 @@ const WEGE = [
     if (!blatt_('umlage')) blattAnlegen_(ss_(), 'umlage');
     // Jede Buchung hat einen eigenen Schlüssel: Kommt sie nach einem Funkloch doppelt an, zählt sie nur einmal
     const da = {}; zeilen_('umlage').forEach((x) => { da[String(x.z[5])] = true; });
-    l.forEach((x) => {
-      if (da[x.s]) return; da[x.s] = true;
-      anhaengen_('umlage', [neueId_(), Utilities.formatDate(new Date(), 'Europe/Berlin', 'dd.MM.yyyy HH:mm'), text_(x.text, 'Text', 40), x.menge, x.cent, x.s, '']);
+    const neu = l.filter((x) => { if (da[x.s]) return false; da[x.s] = true; return true; }).map((x) => Object.assign({}, x, { text: text_(x.text, 'Text', 40) }));
+    zaehlen_(neu, 1);
+    neu.forEach((x) => {
+      anhaengen_('umlage', [neueId_(), Utilities.formatDate(new Date(), 'Europe/Berlin', 'dd.MM.yyyy HH:mm'), x.text, x.menge, x.cent, x.s, '']);
     });
     SpreadsheetApp.flush(); return umlageNeu_();
   }],
   ['DELETE', /^umlage\/(\d+)$/, true, ({ m }) => {
     const x = finde_(umlageZeilen_(), m[1], 'Diese Buchung gibt es nicht mehr.');
+    zaehlen_([x], -1);
     // Zeile bleibt mit dem Vermerk stehen, damit nichts spurlos verschwindet
     setzen_('umlage', x.zeile, 3, [x.text + ' (rückgängig)']); setzen_('umlage', x.zeile, 7, ['1']);
     SpreadsheetApp.flush(); return umlageNeu_();
@@ -416,7 +425,13 @@ const WEGE = [
     const neu = l.map((x) => { if (!centOk_(x.cent) || x.cent < 0) throw fehler_(400, 'Bitte bei jedem Artikel einen Preis eingeben.'); return { name: text_(x.name, 'Artikel', 30), cent: x.cent }; });
     props_().setProperty('UMLAGE_ARTIKEL', JSON.stringify(neu)); return umlageNeu_();
   }],
-  ['POST', /^umlage\/neu$/, true, () => { umlageZeilen_().forEach((x) => setzen_('umlage', x.zeile, 7, ['1'])); SpreadsheetApp.flush(); return umlageNeu_(); }],
+  ['POST', /^umlage\/zaehler$/, true, ({ b }) => { const z = zaehler_(); z[String(b.name)] = 0; props_().setProperty('UMLAGE_ZAEHLER', JSON.stringify(z)); return umlageNeu_(); }],
+  ['POST', /^umlage\/neu$/, true, () => { zaehlen_([], 1); umlageZeilen_().forEach((x) => setzen_('umlage', x.zeile, 7, ['1'])); SpreadsheetApp.flush(); return umlageNeu_(); }],
+  ['PUT', /^umlage\/spruch$/, true, ({ b }) => {
+    if (typeof b.an === 'boolean') props_().setProperty('UMLAGE_SPRUCH', b.an ? '1' : '0');
+    if (centOk_(b.grenze) && b.grenze > 0) props_().setProperty('UMLAGE_GRENZE', String(b.grenze));
+    return umlageNeu_();
+  }],
   ['PUT', /^umlage\/oben$/, true, ({ b }) => { props_().setProperty('UMLAGE_OBEN', b.an ? '1' : '0'); return umlageNeu_(); }],
   ['POST', /^umlage\/zeigen$/, true, () => { const u = umlage_(); CacheService.getScriptCache().put('umlage', JSON.stringify({ id: Date.now(), cent: u.rest }), 60); return u; }],
   ['PUT', /^figur$/, true, ({ b }) => {
