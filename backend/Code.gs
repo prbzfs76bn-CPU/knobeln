@@ -213,14 +213,19 @@ function umlageZeilen_(auchFruehere) {
   return zeilen_('umlage').filter((x) => String(x.z[6]) === '' || (auchFruehere && String(x.z[6]) === 'U')).map(({ zeile, z }) => ({ zeile, id: Number(z[0]), zeit: String(z[1]), text: String(z[2]), menge: Number(z[3]), cent: Number(z[4]), s: String(z[5]), wert: Number(z[7]) || 0 }));
 }
 // Endabrechnung über alles seit dem letzten Abschluss, auch über mehrere Umlagen
-function abrechnung_() {
+// o: Einkaufspreise je Artikel (ek) und von Hand eingetragener Umsatz/Einkauf, wenn ohne Knöpfe verkauft wurde
+function abrechnung_(o) {
+  o = o || {};
   const l = umlageZeilen_(true), preise = JSON.parse(props_().getProperty('UMLAGE_ARTIKEL') || '[]'), je = {};
   const ein = l.reduce((s, x) => s + (x.cent > 0 && x.menge > 0 ? x.cent : 0), 0), ohne = l.reduce((s, x) => s + x.wert, 0), rest = l.reduce((s, x) => s + x.cent, 0);
   l.forEach((x) => { if (x.cent > 0 && x.menge > 0) return; const a = je[x.text] = je[x.text] || { name: x.text, menge: 0, verkauf: 0 }; a.menge += x.menge; a.verkauf += x.wert - x.cent; });
-  const artikel = Object.keys(je).map((n) => { const p = preise.find((x) => x.name === n), ek = p && Number.isInteger(p.ek) ? p.ek : null; return Object.assign(je[n], { ek, einkauf: ek === null ? 0 : ek * je[n].menge }); }).filter((a) => a.menge || a.verkauf);
-  const einkauf = artikel.reduce((s, a) => s + a.einkauf, 0);
+  const artikel = Object.keys(je).map((n) => { const p = preise.find((x) => x.name === n), vor = o.ek && Object.prototype.hasOwnProperty.call(o.ek, n), ek = vor ? o.ek[n] : p && Number.isInteger(p.ek) ? p.ek : null; return Object.assign(je[n], { ek, einkauf: ek === null ? 0 : ek * je[n].menge }); }).filter((a) => a.menge || a.verkauf);
+  const hand = { umsatz: Number.isInteger(o.umsatz) ? o.umsatz : null, einkauf: Number.isInteger(o.einkauf) ? o.einkauf : null };
+  const einkauf = hand.einkauf !== null ? hand.einkauf : artikel.reduce((s, a) => s + a.einkauf, 0);
+  // Umsatz von Hand ersetzt die gezählten Einnahmen, damit nichts doppelt zählt
+  const eingenommen = hand.umsatz !== null ? hand.umsatz : ein + ohne, uebrig = hand.umsatz !== null ? 0 : Math.max(0, rest);
   // Was noch in der Umlage steckt, ist nicht verdient
-  return { ein, ohne, eingenommen: ein + ohne, rest, einkauf, verdient: ein + ohne - Math.max(0, rest) - einkauf, artikel, leer: !l.length };
+  return { ein, ohne, eingenommen, rest, einkauf, verdient: eingenommen - uebrig - einkauf, artikel, hand, leer: !l.length };
 }
 function abrechnungen_() { return blatt_('abrechnung') ? zeilen_('abrechnung').map(({ zeile, z }) => ({ zeile, id: Number(z[0]), datum: alsTag_(z[1]), name: String(z[2]), daten: JSON.parse(z[3]) })) : []; }
 const archivListe_ = () => abrechnungen_().reverse().map((x) => ({ id: x.id, datum: x.datum, name: x.name, daten: x.daten }));
@@ -445,8 +450,11 @@ const WEGE = [
   ['POST', /^umlage\/neu$/, true, () => { zaehlen_([], 1); umlageZeilen_().forEach((x) => setzen_('umlage', x.zeile, 7, ['U'])); SpreadsheetApp.flush(); return umlageNeu_(); }],
   ['GET', /^umlage\/abrechnung$/, true, () => ({ jetzt: abrechnung_(), archiv: archivListe_() })],
   ['POST', /^umlage\/abschluss$/, true, ({ b }) => {
-    const name = text_(b.name, 'Name', 60), d = abrechnung_();
-    if (d.leer) throw fehler_(409, 'Es gibt noch nichts abzurechnen.');
+    const name = text_(b.name, 'Name', 60), okZahl = (c) => c === null || c === undefined || (Number.isInteger(c) && c >= 0 && c <= 100000000);
+    const ek = b.ek && typeof b.ek === 'object' ? b.ek : {};
+    if (!okZahl(b.umsatz) || !okZahl(b.einkauf) || !Object.keys(ek).every((n) => okZahl(ek[n]))) throw fehler_(400, 'Bitte gültige Beträge eingeben.');
+    const d = abrechnung_({ ek, umsatz: b.umsatz, einkauf: b.einkauf });
+    if (d.leer && d.hand.umsatz === null) throw fehler_(409, 'Es gibt noch nichts abzurechnen.');
     if (!blatt_('abrechnung')) blattAnlegen_(ss_(), 'abrechnung');
     zaehlen_([], 1);
     anhaengen_('abrechnung', [neueId_(), Utilities.formatDate(new Date(), 'Europe/Berlin', 'yyyy-MM-dd'), name, JSON.stringify(d)]);

@@ -216,7 +216,7 @@ dialog .ergebnis.warn{font-size:20px;color:var(--rot);line-height:38px}
 /* Blick auf den Fernseher */
 .okn{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
 header button.an#tvknopf{background:#fff;color:var(--gruen)}
-#schirm{position:sticky;top:0;z-index:5;background:#0b1410;box-shadow:0 3px 14px rgba(0,0,0,.35)}
+#schirm{position:sticky;top:0;z-index:5;background:#0c2f1f;box-shadow:0 3px 14px rgba(0,0,0,.35)}
 #schirm[hidden]{display:none}
 #schirm .bild{position:relative;overflow:hidden;margin:auto}
 #schirm iframe{position:absolute;left:0;top:0;width:1280px;height:720px;border:0;transform-origin:0 0;pointer-events:none}
@@ -236,3 +236,22 @@ header button.an#tvknopf{background:#fff;color:var(--gruen)}
 .ubalken.knapp strong,.ubalken.leer strong{font-size:26px;animation:ublink 1.6s ease-in-out infinite}
 @keyframes ublink{50%{opacity:.45}}
 @media(max-width:600px){.ubalken strong{font-size:19px}.ubalken.knapp strong,.ubalken.leer strong{font-size:20px}}
+
+/* Endabrechnung */
+.akopf{display:flex;justify-content:space-between;color:var(--grau,#5a665f);font-size:16px;margin-bottom:4px}
+.aartikel{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:0;padding:6px 0;border-top:1px solid var(--rand);font-weight:700}
+.aartikel small{display:block;font-weight:400;font-size:16px;color:#5a665f}
+.aartikel input{width:120px;min-height:50px;margin:0;text-align:right}
+.ahand{background:#eef3f0;border-radius:12px;padding:12px 14px;margin:14px 0}
+.ahand p{font-size:16px;margin-bottom:8px}
+.ahand label{margin:0}
+input.falsch{border-color:#a3221c;background:#fbe9e7}
+#druckblatt{display:none}
+@media print{
+body{background:#fff}#app,#schirm,#fenster,#meldung,dialog::backdrop{display:none!important}
+#druckblatt{display:block;padding:10mm 6mm;font-size:15pt;color:#000}
+#druckblatt h1{font-size:28pt;margin:8mm 0 2mm}#druckblatt h2{font-size:19pt;margin-bottom:2mm}#druckblatt .abrechnung{margin-top:8mm}#druckblatt h3{margin-top:8mm}
+}
+#neuefassung{position:fixed;left:50%;transform:translateX(-50%);bottom:max(18px,env(safe-area-inset-bottom));z-index:8;background:#f2c230;color:#17211b;border:0;border-radius:999px;padding:14px 26px;font-weight:800;box-shadow:0 4px 18px rgba(0,0,0,.4);white-space:nowrap}
+@media(max-height:700px){#schirm .leiste{padding:4px 10px}#schirm .leiste button{min-height:36px;padding:3px 12px;font-size:14px}}
+@media print{#neuefassung{display:none}}

@@ -142,7 +142,7 @@ function schirmPassen() {
   if (!schirmArt) return;
   const leiste = SCHIRM.lastChild.offsetHeight, b = document.documentElement.clientWidth, h = window.innerHeight;
   // Die ganze Fläche nutzen: Das Fernsehbild wird so breit (oder etwas höher) gezeichnet, dass links und rechts nichts schwarz bleibt
-  const platz = schirmArt === 'gross' ? h - leiste : Math.min(h * 0.42 - leiste, b * TV_H / TV_B), form = b / platz;
+  const platz = schirmArt === 'gross' ? h - leiste : Math.min(h * (h < 700 ? 0.5 : 0.42) - leiste, b * TV_H / TV_B), form = b / platz;
   let tb = TV_B, th = TV_H; if (form > TV_B / TV_H) tb = Math.round(TV_H * form); else if (form >= 1.3) th = Math.round(TV_B / form);
   const z = Math.min(b / tb, platz / th), bild = SCHIRM.firstChild, rahmen = bild.firstChild;
   bild.style.width = Math.ceil(tb * z) + 'px'; bild.style.height = Math.ceil(th * z) + 'px';
@@ -900,38 +900,141 @@ function artikelAendern() {
 }
 
 // ---------- Endabrechnung mit kleinem Archiv ----------
-function abrechnungZeigen(d) {
-  const zeile = (t, w, k) => el('div', { class: 'azeile' + (k ? ' ' + k : '') }, el('span', {}, t), el('span', {}, w));
+// Alle Zeilen einer Abrechnung, gleich für Bildschirm, Druck und PDF: [Text, Betrag, Art]
+function abrechnungZeilen(d, nurErgebnis) {
+  const hand = d.hand || { umsatz: null, einkauf: null }, z = [];
+  if (hand.umsatz !== null) z.push(['Umsatz (von Hand eingetragen)', euro(hand.umsatz), '']);
+  else z.push(['Umlage eingesammelt', euro(d.ein), ''], ['Ohne Umlage verkauft', euro(d.ohne), '']);
+  z.push(['Eingenommen', euro(d.eingenommen), 'summe'], ['Einkauf', '− ' + euro(d.einkauf), '']);
+  if (hand.umsatz === null && d.rest > 0) z.push(['Noch übrig in der Umlage', '− ' + euro(d.rest), '']);
+  z.push(['Verdient', euro(d.verdient), 'verdient' + (d.verdient < 0 ? ' minus' : '')]);
+  if (hand.umsatz === null && d.rest < 0) z.push(['Aus der Umlage wurde ' + euro(-d.rest) + ' mehr verkauft, als eingesammelt war.', '', 'text']);
   const fehlt = d.artikel.filter((a) => a.ek === null && a.name !== 'Verkauf').map((a) => a.name);
-  return el('div', { class: 'abrechnung' },
-    zeile('Umlage eingesammelt', euro(d.ein)), zeile('Ohne Umlage verkauft', euro(d.ohne)), zeile('Eingenommen', euro(d.eingenommen), 'summe'),
-    zeile('Einkauf', '− ' + euro(d.einkauf)), d.rest > 0 ? zeile('Noch übrig in der Umlage', '− ' + euro(d.rest)) : '',
-    zeile('Verdient', euro(d.verdient), 'verdient' + (d.verdient < 0 ? ' minus' : '')),
-    d.rest < 0 ? el('p', { class: 'grau' }, 'Aus der Umlage wurde ' + euro(-d.rest) + ' mehr verkauft, als eingesammelt war.') : '',
-    fehlt.length ? el('p', { class: 'warn' }, 'Einkaufspreis fehlt bei: ' + fehlt.join(', ') + '. Der Verdienst ist deshalb zu hoch.') : '',
-    d.artikel.length ? el('h3', {}, 'Verkauft') : '',
-    d.artikel.map((a) => zeile(a.name === 'Verkauf' ? 'Anderer Betrag' : a.menge + ' × ' + a.name, euro(a.verkauf) + (a.ek === null ? '' : ' (EK ' + euro(a.einkauf) + ')'))));
+  if (hand.einkauf === null && fehlt.length) z.push(['Einkaufspreis fehlt bei: ' + fehlt.join(', ') + '. Der Verdienst ist deshalb zu hoch.', '', 'warnung']);
+  else if (hand.umsatz && !d.einkauf) z.push(['Der Einkauf fehlt noch. Der Verdienst ist deshalb zu hoch.', '', 'warnung']);
+  if (!nurErgebnis && d.artikel.length) {
+    z.push(['Verkauft', '', 'titel']);
+    d.artikel.forEach((a) => z.push([a.name === 'Verkauf' ? 'Anderer Betrag' : a.menge + ' × ' + a.name, euro(a.verkauf) + (a.ek === null ? '' : ' (EK ' + euro(a.einkauf) + ')'), '']));
+  }
+  return z;
 }
+const abrechnungZeigen = (d, nurErgebnis) => el('div', { class: 'abrechnung' }, abrechnungZeilen(d, nurErgebnis).map(([t, w, k]) => (k === 'titel' ? el('h3', {}, t) : k === 'text' ? el('p', { class: 'grau' }, t) : k === 'warnung' ? el('p', { class: 'warn' }, t)
+  : el('div', { class: 'azeile' + (k ? ' ' + k : '') }, el('span', {}, t), el('span', {}, w)))));
+function abrechnungRechnen(j, hand) {
+  const artikel = j.artikel.map((a) => ({ ...a, einkauf: a.ek === null ? 0 : a.ek * a.menge }));
+  const einkauf = hand.einkauf !== null ? hand.einkauf : artikel.reduce((s, a) => s + a.einkauf, 0), eingenommen = hand.umsatz !== null ? hand.umsatz : j.ein + j.ohne;
+  return { ...j, artikel, hand: { ...hand }, einkauf, eingenommen, verdient: eingenommen - (hand.umsatz !== null ? 0 : Math.max(0, j.rest)) - einkauf };
+}
+// Leeres Feld = nicht eingetragen (null), 0 ist erlaubt
+const centOderLeer = (t) => { const x = t.trim(); return !x ? null : /^0+([.,]0*)?\s*€?$/.test(x) ? 0 : centAus(x); };
+const abrHand = { umsatz: '', einkauf: '' };
 async function endabrechnung() {
   await uGesichert();
   const { jetzt, archiv } = await api('GET', 'umlage/abrechnung');
   const v = stand.veranstaltung, name = el('input', { name: 'abname', maxlength: 60, value: v ? v.name : 'Abrechnung', autocomplete: 'off' });
+  const ergebnis = el('div', {}), geld = (attr) => el('input', { inputmode: 'decimal', autocomplete: 'off', placeholder: '€', ...attr });
+  let d = null, falsch = false;
+  const lies = (f) => { try { f.classList.remove('falsch'); return centOderLeer(f.value); } catch { f.classList.add('falsch'); falsch = true; return null; } };
+  const ekFelder = jetzt.artikel.filter((a) => a.name !== 'Verkauf').map((a) => ({ a, feld: geld({ name: 'ek', value: a.ek === null ? '' : euro(a.ek).replace(/\s€/, ''), 'aria-label': 'Einkaufspreis ' + a.name, oninput: () => rechnen(), onchange: () => ekMerken(a) }) }));
+  const umsatz = geld({ name: 'umsatz', value: abrHand.umsatz, oninput: () => { abrHand.umsatz = umsatz.value; rechnen(); } });
+  const einkauf = geld({ name: 'einkauf', value: abrHand.einkauf, oninput: () => { abrHand.einkauf = einkauf.value; rechnen(); } });
+  function rechnen() {
+    falsch = false;
+    ekFelder.forEach((x) => { x.a.ek = lies(x.feld); });
+    d = abrechnungRechnen(jetzt, { umsatz: lies(umsatz), einkauf: lies(einkauf) });
+    ergebnis.replaceChildren(abrechnungZeigen(d, true));
+  }
+  // Der Einkaufspreis wird gleich beim Artikel hinterlegt und steht beim nächsten Mal wieder da
+  async function ekMerken(a) {
+    if (falsch || !uDaten.artikel.some((x) => x.name === a.name && x.ek !== a.ek)) return;
+    try { uNeu(await api('PUT', 'umlage/artikel', { artikel: uDaten.artikel.map((x) => (x.name === a.name ? { ...x, ek: a.ek } : x)) })); } catch (e) { meldung(e.message, true); }
+  }
+  const pruefen = () => { const n = name.value.trim(); if (falsch) throw new Error('Bitte die rot markierten Beträge prüfen.'); if (jetzt.leer && d.hand.umsatz === null) throw new Error('Bitte zuerst den Umsatz eintragen.'); if (!n) throw new Error('Bitte einen Namen eingeben.'); return n; };
   const speichern = () => {
-    const n = name.value.trim(); if (!n) { meldung('Bitte einen Namen eingeben.', true); return; }
-    fragen('Abrechnung speichern?', '„' + n + '“ kommt ins Archiv. Danach beginnt die Umlage wieder bei 0 €. Artikel und Preise bleiben.', 'Ja, speichern', async () => { await uGesichert(); uNeu(await api('POST', 'umlage/abschluss', { name: n })); }, 'Im Archiv gespeichert');
+    try {
+      const n = pruefen(), daten = { name: n, umsatz: d.hand.umsatz, einkauf: d.hand.einkauf, ek: Object.fromEntries(ekFelder.map((x) => [x.a.name, x.a.ek])) };
+      fragen('Abrechnung speichern?', '„' + n + '“ kommt ins Archiv. Danach beginnt die Umlage wieder bei 0 €. Artikel und Preise bleiben.', 'Ja, speichern', async () => { await uGesichert(); uNeu(await api('POST', 'umlage/abschluss', daten)); abrHand.umsatz = abrHand.einkauf = ''; }, 'Im Archiv gespeichert');
+    } catch (e) { meldung(e.message, true); }
   };
+  rechnen();
+  const andere = jetzt.artikel.filter((a) => a.name === 'Verkauf');
   oeffnen(true, el('h2', {}, 'Endabrechnung'),
-    jetzt.leer ? el('p', { class: 'grau' }, 'Noch nichts gebucht.') : abrechnungZeigen(jetzt),
-    jetzt.leer ? '' : el('div', { style: 'margin:18px 0' }, el('label', {}, 'Name fürs Archiv', name), el('button', { type: 'button', class: 'haupt', style: 'width:100%', onclick: speichern }, 'Speichern und abschließen')),
+    ekFelder.length || andere.length ? el('div', { class: 'averkauft' }, el('div', { class: 'akopf' }, el('span', {}, 'Verkauft'), el('span', {}, 'Einkauf je Stück')),
+      ekFelder.map((x) => el('label', { class: 'aartikel' }, el('span', {}, x.a.menge + ' × ' + x.a.name, el('small', {}, euro(x.a.verkauf))), x.feld)),
+      andere.map((a) => el('div', { class: 'aartikel' }, el('span', {}, 'Anderer Betrag', el('small', {}, euro(a.verkauf)))))) : '',
+    el('div', { class: 'ahand' }, el('p', {}, el('strong', {}, 'Ohne Knöpfe verkauft?'), ' Dann hier den ganzen Abend eintragen, sonst leer lassen.'),
+      el('div', { class: 'upreise' }, el('label', {}, 'Umsatz gesamt', umsatz), el('label', {}, 'Einkauf gesamt', einkauf))),
+    ergebnis,
+    el('label', { style: 'margin-top:18px' }, 'Name fürs Archiv', name),
+    el('button', { type: 'button', class: 'haupt', style: 'width:100%', onclick: speichern }, 'Speichern und abschließen'),
+    ausgabeKnoepfe(() => ({ name: pruefen(), datum: heute(), daten: d })),
     el('h3', {}, 'Archiv'),
     archiv.length ? archiv.map((x) => el('div', { class: 'eintrag' }, el('div', {}, el('strong', {}, x.name), el('div', { class: 'grau' }, tag(x.datum) + ' · Verdient ' + euro(x.daten.verdient))),
       el('button', { type: 'button', onclick: () => archivAbrechnung(x) }, 'Ansehen'))) : el('p', { class: 'grau' }, 'Noch leer.'),
     el('button', { type: 'button', style: 'width:100%;margin-top:18px', onclick: schliessen }, 'Schließen'));
 }
 function archivAbrechnung(x) {
-  oeffnen(true, el('h2', {}, x.name), el('p', { class: 'grau', style: 'margin-bottom:10px' }, 'Abgerechnet am ' + tag(x.datum)), abrechnungZeigen(x.daten),
-    el('div', { class: 'knoepfe', style: 'margin-top:18px' }, el('button', { type: 'button', class: 'haupt', onclick: (e) => tun(e.currentTarget, endabrechnung) }, 'Zurück'),
+  oeffnen(true, el('h2', {}, x.name), el('p', { class: 'grau', style: 'margin-bottom:10px' }, 'Abgerechnet am ' + tag(x.datum)), abrechnungZeigen(x.daten), ausgabeKnoepfe(() => x),
+    el('div', { class: 'knoepfe', style: 'margin-top:12px' }, el('button', { type: 'button', class: 'haupt', onclick: (e) => tun(e.currentTarget, endabrechnung) }, 'Zurück'),
       el('button', { type: 'button', class: 'rot', onclick: () => fragen('Abrechnung löschen?', '„' + x.name + '“ vom ' + tag(x.datum) + ' wird endgültig gelöscht.', 'Ja, löschen', () => api('DELETE', 'umlage/abrechnung/' + x.id), 'Abrechnung gelöscht') }, 'Löschen')));
 }
+const ausgabeKnoepfe = (holen) => el('div', { class: 'knoepfe', style: 'margin-top:12px' },
+  el('button', { type: 'button', onclick: (e) => tun(e.currentTarget, async () => abrechnungDrucken(holen())) }, 'Drucken'),
+  el('button', { type: 'button', onclick: (e) => tun(e.currentTarget, async () => abrechnungPdf(holen())) }, 'Als PDF'));
+const VEREIN = 'Schützenverein Concordia Husen-Nettelstedt e.V.';
+function abrechnungDrucken(x) {
+  document.getElementById('druckblatt').replaceChildren(el('p', {}, VEREIN), el('h1', {}, 'Endabrechnung'), el('h2', {}, x.name), el('p', {}, 'Datum: ' + tag(x.datum)), abrechnungZeigen(x.daten));
+  window.print();
+}
+// Kleines PDF ohne Fremdprogramm: eine Seite A4, Schrift Helvetica
+function abrechnungPdfDatei(x) {
+  const mess = document.createElement('canvas').getContext('2d'), sonder = { '€': 128, '„': 132, '“': 147, '”': 148, '’': 146, '–': 150, '−': 45, '…': 133 };
+  const code = (t) => [...t].map((c) => { const n = sonder[c] || c.charCodeAt(0); return n > 255 || n < 32 ? '?' : n < 127 && !'()\\'.includes(c) ? String.fromCharCode(n) : '\\' + n.toString(8).padStart(3, '0'); }).join('');
+  const breite = (t, g, fett) => { mess.font = (fett ? 'bold ' : '') + '100px Helvetica, Arial, sans-serif'; return mess.measureText(t.replace(/−/g, '-')).width * g / 100; };
+  const L = 57, R = 538; let y = 780, inhaltPdf = '';
+  const text = (t, px, g, fett, farbe) => { inhaltPdf += 'BT /' + (fett ? 'F2' : 'F1') + ' ' + g + ' Tf ' + (farbe || '0 0 0') + ' rg ' + px.toFixed(1) + ' ' + y.toFixed(1) + ' Td (' + code(t) + ') Tj ET\n'; };
+  const strich = (hoch, dick) => { inhaltPdf += dick + ' w 0.09 0.29 0.19 RG ' + L + ' ' + (y + hoch).toFixed(1) + ' m ' + R + ' ' + (y + hoch).toFixed(1) + ' l S\n'; };
+  const umbruch = (t, g, fett, max) => { const l = ['']; t.split(' ').forEach((w) => { const p = l[l.length - 1] ? l[l.length - 1] + ' ' + w : w; if (l[l.length - 1] && breite(p, g, fett) > max) l.push(w); else l[l.length - 1] = p; }); return l; };
+  const absatz = (t, g, fett, farbe) => umbruch(t, g, fett, R - L).forEach((z) => { text(z, L, g, fett, farbe); y -= g * 1.35; });
+  absatz(VEREIN, 12, false, '0.3 0.3 0.3'); y -= 14; absatz('Endabrechnung', 26, true, '0.09 0.29 0.19'); absatz(x.name, 17, true); absatz('Datum: ' + tag(x.datum), 13); y -= 16;
+  const zeilen = abrechnungZeilen(x.daten), schritt = Math.min(1, 560 / (zeilen.length * 24 + 40));
+  zeilen.forEach(([t, w, k]) => {
+    if (k === 'titel') { y -= 16 * schritt; text(t, L, 15, true); y -= 22 * schritt; return; }
+    if (k === 'text' || k === 'warnung') { absatz(t, 11, false, k === 'warnung' ? '0.64 0.13 0.11' : '0.35 0.35 0.35'); y -= 6; return; }
+    const fett = !!k, g = (k.startsWith('verdient') ? 20 : 13) * Math.max(0.6, schritt);
+    if (k) { y -= (k.startsWith('verdient') ? 8 : 2) * schritt; strich(g * 1.15, k.startsWith('verdient') ? 1.6 : 0.6); }
+    const wb = breite(w, g, fett); let tt = t; while (tt.length > 4 && breite(tt, g, fett) > R - L - wb - 12) tt = tt.replace(/…$/, '').slice(0, -1) + '…';
+    text(tt, L, g, fett); text(w, R - wb, g, fett); y -= 23 * schritt + (k.startsWith('verdient') ? 8 : 0);
+  });
+  const teile = ['<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Kids[3 0 R]/Count 1>>', '<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R/F2 6 0 R>>>>>>',
+    '<</Length ' + inhaltPdf.length + '>>\nstream\n' + inhaltPdf + 'endstream', ...['Helvetica', 'Helvetica-Bold'].map((f) => '<</Type/Font/Subtype/Type1/BaseFont/' + f + '/Encoding/WinAnsiEncoding>>')];
+  let pdf = '%PDF-1.4\n'; const stellen = teile.map((t, i) => { const p = pdf.length; pdf += (i + 1) + ' 0 obj\n' + t + '\nendobj\n'; return p; }), start0 = pdf.length;
+  pdf += 'xref\n0 ' + (teile.length + 1) + '\n0000000000 65535 f \n' + stellen.map((p) => String(p).padStart(10, '0') + ' 00000 n \n').join('') + 'trailer\n<</Size ' + (teile.length + 1) + '/Root 1 0 R>>\nstartxref\n' + start0 + '\n%%EOF';
+  return new File([pdf], ('Endabrechnung_' + x.datum + '_' + x.name).replace(/[^\p{L}\p{N}._ -]/gu, '').replace(/ /g, '_') + '.pdf', { type: 'application/pdf' });
+}
+async function abrechnungPdf(x) {
+  const datei = abrechnungPdfDatei(x), handgeraet = navigator.maxTouchPoints > 1;
+  if (handgeraet && navigator.canShare && navigator.canShare({ files: [datei] })) {
+    try { await navigator.share({ files: [datei] }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = el('a', { href: URL.createObjectURL(datei), download: datei.name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
 
+// ---------- Neue Fassung: Hinweis zum Antippen; kommt man zur App zurück, lädt sie sich von selbst neu ----------
+const FASSUNG = Number((/verwaltung\.js\?v=(\d+)/.exec(document.documentElement.innerHTML) || [])[1]) || 0;
+let neueFassung = 0;
+const neuLaden = () => location.replace(location.pathname + '?v=' + neueFassung);
+async function fassungPruefen(zurueck) {
+  if (document.hidden) return;
+  try {
+    const t = await (await fetch(location.pathname + '?t=' + Date.now(), { cache: 'no-store' })).text(), n = Number((/verwaltung\.js\?v=(\d+)/.exec(t) || [])[1]) || 0;
+    if (n <= FASSUNG) return;
+    neueFassung = n;
+    if (zurueck && !fenster.open && !/^(INPUT|SELECT)$/.test(document.activeElement.tagName)) { neuLaden(); return; }
+    if (!document.getElementById('neuefassung')) document.body.append(el('button', { type: 'button', id: 'neuefassung', onclick: neuLaden }, 'Neue Version da – hier tippen'));
+  } catch { /* später noch einmal */ }
+}
+setInterval(fassungPruefen, 60000);
+document.addEventListener('visibilitychange', () => fassungPruefen(true));
+window.addEventListener('pageshow', (e) => { if (e.persisted) fassungPruefen(true); });
 start();
