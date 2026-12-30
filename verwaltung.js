@@ -141,8 +141,12 @@ function schirm(art) {
 function schirmPassen() {
   if (!schirmArt) return;
   const leiste = SCHIRM.lastChild.offsetHeight, b = document.documentElement.clientWidth, h = window.innerHeight;
-  const z = Math.min(b / TV_B, (schirmArt === 'gross' ? h - leiste : h * 0.42 - leiste) / TV_H), bild = SCHIRM.firstChild;
-  bild.style.width = Math.floor(TV_B * z) + 'px'; bild.style.height = Math.floor(TV_H * z) + 'px'; bild.firstChild.style.transform = 'scale(' + z + ')';
+  // Die ganze Fläche nutzen: Das Fernsehbild wird so breit (oder etwas höher) gezeichnet, dass links und rechts nichts schwarz bleibt
+  const platz = schirmArt === 'gross' ? h - leiste : Math.min(h * 0.42 - leiste, b * TV_H / TV_B), form = b / platz;
+  let tb = TV_B, th = TV_H; if (form > TV_B / TV_H) tb = Math.round(TV_H * form); else if (form >= 1.3) th = Math.round(TV_B / form);
+  const z = Math.min(b / tb, platz / th), bild = SCHIRM.firstChild, rahmen = bild.firstChild;
+  bild.style.width = Math.ceil(tb * z) + 'px'; bild.style.height = Math.ceil(th * z) + 'px';
+  rahmen.style.width = tb + 'px'; rahmen.style.height = th + 'px'; rahmen.style.transform = 'scale(' + z + ')';
 }
 window.addEventListener('resize', schirmPassen);
 function zeichnen() {
