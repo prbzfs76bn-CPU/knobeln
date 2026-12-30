@@ -187,4 +187,4 @@ dialog .ergebnis.warn{font-size:20px;color:var(--rot);line-height:38px}
 .uartikel button{min-height:84px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:20px;overflow-wrap:anywhere}
 .uzeile{display:grid;grid-template-columns:1fr 104px 54px;gap:8px;margin-bottom:10px}
 .uzeile input{min-width:0;width:100%}.uzeile button{padding:0}
-@media(max-width:600px){nav{gap:2px}nav button{font-size:12.5px;padding:8px 1px;letter-spacing:-.02em}}
+@media(max-width:600px){nav{gap:2px}nav button{flex:1 1 auto;font-size:12.5px;padding:8px 2px;letter-spacing:-.02em}.uartikel{grid-template-columns:1fr 1fr}.umenge button{width:54px}.ukopf>button,.reihe>button.haupt{width:100%}}

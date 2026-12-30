@@ -211,7 +211,7 @@ function umlageZeilen_() {
 }
 function umlage_() {
   const l = umlageZeilen_(), summe = (f) => l.filter(f).reduce((s, x) => s + x.cent, 0);
-  return { stand: summe(() => true), ein: summe((x) => x.cent > 0), aus: -summe((x) => x.cent < 0), artikel: JSON.parse(props_().getProperty('UMLAGE_ARTIKEL') || '[]'),
+  return { rest: summe(() => true), ein: summe((x) => x.cent > 0), aus: -summe((x) => x.cent < 0), artikel: JSON.parse(props_().getProperty('UMLAGE_ARTIKEL') || '[]'),
     buchungen: l.slice(-50).reverse().map((x) => ({ id: x.id, zeit: x.zeit, text: x.text, menge: x.menge, cent: x.cent, s: x.s })) };
 }
 const centOk_ = (c) => Number.isInteger(c) && c !== 0 && Math.abs(c) <= 10000000;
@@ -406,7 +406,7 @@ const WEGE = [
     props_().setProperty('UMLAGE_ARTIKEL', JSON.stringify(neu)); return umlage_();
   }],
   ['POST', /^umlage\/neu$/, true, () => { umlageZeilen_().forEach((x) => setzen_('umlage', x.zeile, 7, ['1'])); SpreadsheetApp.flush(); return umlage_(); }],
-  ['POST', /^umlage\/zeigen$/, true, () => { const u = umlage_(); CacheService.getScriptCache().put('umlage', JSON.stringify({ id: Date.now(), cent: u.stand }), 60); return u; }],
+  ['POST', /^umlage\/zeigen$/, true, () => { const u = umlage_(); CacheService.getScriptCache().put('umlage', JSON.stringify({ id: Date.now(), cent: u.rest }), 60); return u; }],
   ['PUT', /^figur$/, true, ({ b }) => {
     if (['mann', 'maedchen', 'aus'].indexOf(b.figur) < 0) throw fehler_(400, 'Bitte eine Figur auswählen.');
     props_().setProperty('FIGUR', b.figur); return neuerStand_();

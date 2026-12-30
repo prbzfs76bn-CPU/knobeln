@@ -785,7 +785,7 @@ function umlage() {
   }
   uZeigen = () => {
     if (ansicht !== 'umlage' || !kopf.isConnected) { uZeigen = null; return; }
-    const w = uWarte, st = uDaten.stand + w.reduce((s, x) => s + x.cent, 0);
+    const w = uWarte, st = uDaten.rest + w.reduce((s, x) => s + x.cent, 0);
     const ein = uDaten.ein + w.reduce((s, x) => s + Math.max(0, x.cent), 0);
     kopf.replaceChildren(el('div', {}, el('p', { class: 'grau' }, 'Noch in der Umlage'), el('p', { class: 'ustand' + (st < 0 ? ' minus' : '') }, euro(st)),
       el('p', { class: 'grau' }, 'Eingesammelt ' + euro(ein) + ' · Verkauft ' + euro(ein - st))),
