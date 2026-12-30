@@ -190,7 +190,8 @@ dialog .ergebnis.warn{font-size:20px;color:var(--rot);line-height:38px}
 .uplus.tipp{animation:utipp .3s ease-out}
 @keyframes utipp{0%{background:#3fae6b}100%{background:var(--gruen)}}
 .umehr summary{font-weight:700;font-size:20px;cursor:pointer;min-height:32px}
-.umehr select{flex:1;min-width:150px}
+.umenge select{flex:1;min-width:150px}.umenge select[hidden]{display:none}
+.umenge input{font-size:26px;font-weight:700;min-height:64px}.umenge button{min-height:64px;font-size:20px}
 .uzeile{display:grid;grid-template-columns:1fr 104px 54px;gap:8px;margin-bottom:10px}
 .uzeile input{min-width:0;width:100%}.uzeile button{padding:0}
 @media(max-width:600px){nav{gap:2px}nav button{flex:1 1 auto;font-size:12.5px;padding:8px 2px;letter-spacing:-.02em}.theke.eins button{min-height:190px}.theke.eins .uplus b{font-size:42px}.uposten b{font-size:28px}.uposten button span,.theke.eins .uplus span{font-size:16px}.ukopf>button,.reihe>button.haupt{width:100%}}

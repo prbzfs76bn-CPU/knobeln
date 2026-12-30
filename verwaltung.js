@@ -788,7 +788,7 @@ function umlage() {
     });
     theke.replaceChildren(...(l.length ? zeilen.map((z) => z.box) : [el('div', { class: 'karte' }, el('p', { class: 'grau', style: 'margin-bottom:12px' }, 'Lege zuerst an, was verkauft wird und was es kostet.'), el('button', { type: 'button', class: 'haupt', style: 'width:100%', onclick: () => artikelAendern() }, 'Artikel anlegen'))]));
     auswahl.replaceChildren(...l.map((a, i) => el('option', { value: i }, a.name + ' (' + euro(a.cent) + ')')));
-    mengeBox.hidden = !l.length;
+    mengeBox.hidden = !l.length; auswahl.hidden = l.length < 2;
   }
   const verkauft = (name) => ((uDaten.verkauft || {})[name] || 0) + uWarte.reduce((s, x) => s + (x.text === name && (x.cent < 0 || x.menge < 0) ? x.menge : 0), 0);
   uZeigen = () => {
@@ -813,14 +813,14 @@ function umlage() {
   const betrag = (knopf, fn) => formular({ class: 'reihe' }, (k, f) => { try { fn(centAus(f.betrag.value)); f.betrag.value = ''; f.betrag.blur(); } catch (e) { meldung(e.message, true); f.betrag.focus(); } },
     el('input', { name: 'betrag', inputmode: 'decimal', autocomplete: 'off', placeholder: 'Betrag in €', 'aria-label': 'Betrag in Euro' }), el('button', { class: 'haupt' }, knopf));
   const auswahl = el('select', { name: 'artikel', 'aria-label': 'Artikel' });
-  const mengeBox = el('div', { hidden: true }, el('h3', {}, 'Größere Menge auf einmal'), formular({ class: 'reihe' }, (k, f) => {
+  const mengeBox = el('div', { class: 'karte umenge', hidden: true }, el('h2', {}, 'Mehrere auf einmal'), formular({ class: 'reihe' }, (k, f) => {
     const n = Number(f.menge.value), a = uDaten.artikel[Number(auswahl.value)];
     if (!Number.isInteger(n) || n < 1 || n > 999) { meldung('Bitte eine Menge von 1 bis 999 eingeben.', true); f.menge.focus(); return; }
     buchen(a.name, n, -a.cent * n); meldung(n + ' × ' + a.name + ': ' + euro(a.cent * n) + ' abgezogen'); f.menge.value = ''; f.menge.blur();
-  }, el('input', { name: 'menge', inputmode: 'numeric', maxlength: 3, autocomplete: 'off', placeholder: 'Menge', 'aria-label': 'Menge' }), auswahl, el('button', { class: 'haupt' }, 'Abziehen')));
-  inhalt.replaceChildren(theke, kopf,
+  }, el('input', { name: 'menge', inputmode: 'numeric', maxlength: 3, autocomplete: 'off', enterkeyhint: 'done', placeholder: 'Menge, z. B. 10', 'aria-label': 'Menge' }), auswahl, el('button', { class: 'haupt' }, 'Verkauft')));
+  inhalt.replaceChildren(theke, mengeBox, kopf,
     el('div', { class: 'karte' }, el('h2', {}, 'Von den Gästen eingesammelt'), betrag('Eintragen', (c) => { buchen('Eingesammelt', 1, c); meldung(euro(c) + ' eingetragen'); })),
-    el('details', { class: 'karte umehr' }, el('summary', {}, 'Mehr: Menge, anderer Betrag, Preise'), mengeBox,
+    el('details', { class: 'karte umehr' }, el('summary', {}, 'Mehr: anderer Betrag, Preise'),
       el('h3', {}, 'Anderer Betrag'), betrag('Abziehen', (c) => { buchen('Verkauf', 1, -c); meldung(euro(c) + ' abgezogen'); }),
       el('button', { type: 'button', style: 'width:100%;margin-top:18px', onclick: () => artikelAendern() }, 'Artikel und Preise ändern')), liste);
   if (uDaten) uZeigen();
