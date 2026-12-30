@@ -801,6 +801,14 @@ function umlage() {
   const kopf = el('div', { class: 'karte' }), theke = el('div', { class: 'theke' }), liste = el('div', { class: 'karte' });
   const mal = (n, t) => (Math.abs(n) > 1 ? Math.abs(n) + ' × ' : '') + t;
   let gebaut = '', zeilen = []; let artikelKnopf = null;
+  // Balken für den Kassierer: immer da (damit beim Tippen nichts verrutscht), wird orange ab dem eingestellten Betrag und rot, wenn nichts mehr drin ist
+  const fuell = el('i', {}), balkenText = el('strong', {}), balken = el('div', { class: 'ubalken', role: 'status' }, fuell, balkenText);
+  function balkenZeigen(st, ein) {
+    const art = !ein && !st ? 'ohne' : st <= 0 ? 'leer' : st <= uDaten.grenze ? 'knapp' : '';
+    balken.className = 'ubalken ' + art;
+    fuell.style.width = (art === 'leer' ? 100 : Math.max(0, Math.min(100, ein ? st / ein * 100 : 0))) + '%';
+    balkenText.textContent = { ohne: 'Noch keine Umlage eingesammelt', leer: st < 0 ? 'Umlage ist leer! ' + euro(-st) + ' fehlen' : 'Umlage ist leer!', knapp: 'Umlage gleich zu Ende! Noch ' + euro(st), '': 'Umlage: noch ' + euro(st) }[art];
+  }
   // Die großen Knöpfe bleiben stehen und bekommen nur neue Zahlen, damit beim schnellen Tippen nichts verloren geht
   function thekeBauen() {
     const l = uDaten.artikel, k = JSON.stringify(l);
@@ -830,8 +838,10 @@ function umlage() {
     el('button', { type: 'button', onclick: (e) => tun(e.currentTarget, async () => { await uGesichert(); uNeu(await api('POST', 'umlage/zeigen')); }, 'Erscheint 10 Sekunden groß auf dem Fernseher') }, 'Groß auf dem Fernseher zeigen')),
     el('div', { class: 'uoben' }, el('span', {}, 'Stand oben auf dem Fernseher'), el('div', { class: 'wahl' }, oben(true, 'An'), oben(false, 'Aus'))),
     el('div', { class: 'uoben' }, el('span', {}, 'Sprüche, wenn die Umlage zu Ende geht'), el('div', { class: 'wahl' }, spruch(uDaten.spruch, { an: true }, 'An', 'Die Sprüche sind an'), spruch(!uDaten.spruch, { an: false }, 'Aus', 'Die Sprüche sind aus'))),
-    uDaten.spruch ? el('div', { class: 'uoben' }, el('span', {}, 'Sprüche ab'), el('div', { class: 'wahl' }, [10, 20, 30, 50].map((x) => spruch(uDaten.grenze === x * 100, { grenze: x * 100 }, x + ' €', 'Sprüche kommen ab ' + x + ' €')))) : '',
+    el('div', { class: 'uoben' }, el('span', {}, 'Warnen, wenn nur noch so viel drin ist'), el('div', { class: 'wahl' }, [10, 20, 30, 50].map((x) => spruch(uDaten.grenze === x * 100, { grenze: x * 100 }, x + ' €', 'Warnung ab ' + x + ' €')),
+      el('button', { type: 'button', class: [1000, 2000, 3000, 5000].includes(uDaten.grenze) ? '' : 'an', onclick: grenzeAendern }, [1000, 2000, 3000, 5000].includes(uDaten.grenze) ? 'Anderer Betrag' : euro(uDaten.grenze)))),
     uFehler && w.length ? el('p', { class: 'warn' }, 'Keine Verbindung. ' + w.length + ' Buchungen werden nachgesendet.') : '');
+    balkenZeigen(st, ein);
     thekeBauen();
     zeilen.forEach((z) => { z.zahl.textContent = verkauft(z.a.name) + ' ' + z.a.name + ' verkauft'; });
     const l = w.slice().reverse().concat(uDaten.buchungen).slice(0, 8);
@@ -850,12 +860,17 @@ function umlage() {
     artikelBuchen(a, n); meldung(n + ' × ' + a.name + (a.umlage === false ? ' gezählt, nicht aus der Umlage' : ': ' + euro(a.cent * n) + ' abgezogen')); f.menge.value = ''; f.menge.blur();
   }, el('input', { name: 'menge', inputmode: 'numeric', maxlength: 3, autocomplete: 'off', enterkeyhint: 'done', placeholder: 'Menge, z. B. 10', 'aria-label': 'Menge' }), auswahl, el('button', { class: 'haupt' }, 'Verkauft')));
   artikelKnopf = el('button', { type: 'button', style: 'width:100%;margin-bottom:18px', onclick: () => artikelAendern() }, 'Artikel anlegen oder ändern');
-  inhalt.replaceChildren(theke, artikelKnopf, mengeBox, kopf,
+  inhalt.replaceChildren(balken, theke, artikelKnopf, mengeBox, kopf,
     el('div', { class: 'karte' }, el('h2', {}, 'Von den Gästen eingesammelt'), betrag('Eintragen', (c) => { buchen('Eingesammelt', 1, c); meldung(euro(c) + ' eingetragen'); })),
     el('details', { class: 'karte umehr' }, el('summary', {}, 'Mehr: anderer Betrag'),
       el('h3', {}, 'Anderer Betrag'), betrag('Abziehen', (c) => { buchen('Verkauf', 1, -c); meldung(euro(c) + ' abgezogen'); })), liste);
   if (uDaten) uZeigen();
   umlageHolen();
+}
+function grenzeAendern() {
+  const f = eingabe('grenze', 'Warnen ab (Betrag in €)', { inputmode: 'decimal', value: euro(uDaten.grenze).replace(/\s€/, '') });
+  oeffnen(true, el('h2', {}, 'Ab wann warnen?'), formular({}, (k, x) => tun(k, async () => { const grenze = centAus(x.grenze.value); await uGesichert(); uNeu(await api('PUT', 'umlage/spruch', { grenze })); schliessen(); }, 'Gespeichert'), f,
+    el('div', { class: 'knoepfe' }, el('button', { class: 'haupt' }, 'Speichern'), el('button', { type: 'button', onclick: schliessen }, 'Abbrechen'))));
 }
 function artikelAendern() {
   const box = el('div', {});
