@@ -207,25 +207,25 @@ function oeffentlich_(p) {
 }
 
 /* ================= Umlage: eigene Kasse, unabhängig von den Veranstaltungen. Beträge in Cent, + eingesammelt, - verkauft ================= */
-// Spalte „Abgeschlossen“: leer = laufende Umlage, U = frühere Umlage, noch nicht abgerechnet, A = abgerechnet, 1 = rückgängig gemacht
+// Spalte „Abgeschlossen“: leer = laufende Umlage, U = frühere Umlage, noch nicht abgerechnet, A = abgerechnet, X = bei der Abrechnung nicht mitgezählt, 1 = rückgängig gemacht
 function umlageZeilen_(auchFruehere) {
   if (!blatt_('umlage')) return [];
-  return zeilen_('umlage').filter((x) => String(x.z[6]) === '' || (auchFruehere && String(x.z[6]) === 'U')).map(({ zeile, z }) => ({ zeile, id: Number(z[0]), zeit: String(z[1]), text: String(z[2]), menge: Number(z[3]), cent: Number(z[4]), s: String(z[5]), wert: Number(z[7]) || 0 }));
+  return zeilen_('umlage').filter((x) => String(x.z[6]) === '' || (auchFruehere && String(x.z[6]) === 'U')).map(({ zeile, z }) => ({ zeile, frueher: String(z[6]) === 'U', id: Number(z[0]), zeit: String(z[1]), text: String(z[2]), menge: Number(z[3]), cent: Number(z[4]), s: String(z[5]), wert: Number(z[7]) || 0 }));
 }
-// Endabrechnung über alles seit dem letzten Abschluss, auch über mehrere Umlagen
+// Endabrechnung der laufenden Umlage; mit o.frueher auch die davor beendeten, noch nicht abgerechneten Umlagen
 // o: Einkaufspreise je Artikel (ek) und von Hand eingetragener Umsatz/Einkauf, wenn ohne Knöpfe verkauft wurde
 function abrechnung_(o) {
   o = o || {};
-  const l = umlageZeilen_(true), preise = JSON.parse(props_().getProperty('UMLAGE_ARTIKEL') || '[]'), je = {};
-  const ein = l.reduce((s, x) => s + (x.cent > 0 && x.menge > 0 ? x.cent : 0), 0), ohne = l.reduce((s, x) => s + x.wert, 0), rest = l.reduce((s, x) => s + x.cent, 0);
+  const l = umlageZeilen_(!!o.frueher), preise = JSON.parse(props_().getProperty('UMLAGE_ARTIKEL') || '[]'), je = {};
+  const ein = l.reduce((s, x) => s + (x.cent > 0 && x.menge > 0 ? x.cent : 0), 0), ohne = l.reduce((s, x) => s + x.wert, 0), rest = l.reduce((s, x) => s + (x.frueher ? 0 : x.cent), 0), restAlt = l.reduce((s, x) => s + (x.frueher ? x.cent : 0), 0);
   l.forEach((x) => { if (x.cent > 0 && x.menge > 0) return; const a = je[x.text] = je[x.text] || { name: x.text, menge: 0, verkauf: 0 }; a.menge += x.menge; a.verkauf += x.wert - x.cent; });
-  const artikel = Object.keys(je).map((n) => { const p = preise.find((x) => x.name === n), vor = o.ek && Object.prototype.hasOwnProperty.call(o.ek, n), ek = vor ? o.ek[n] : p && Number.isInteger(p.ek) ? p.ek : null; return Object.assign(je[n], { ek, einkauf: ek === null ? 0 : ek * je[n].menge }); }).filter((a) => a.menge || a.verkauf);
+  const artikel = Object.keys(je).map((n) => { const p = preise.find((x) => x.name === n), vor = o.ek && Object.prototype.hasOwnProperty.call(o.ek, n), ek = vor ? o.ek[n] : p && Number.isFinite(p.ek) ? p.ek : null; return Object.assign(je[n], { ek, einkauf: ek === null ? 0 : Math.round(ek * je[n].menge) }); }).filter((a) => a.menge || a.verkauf);
   const hand = { umsatz: Number.isInteger(o.umsatz) ? o.umsatz : null, einkauf: Number.isInteger(o.einkauf) ? o.einkauf : null };
   const einkauf = hand.einkauf !== null ? hand.einkauf : artikel.reduce((s, a) => s + a.einkauf, 0);
   // Umsatz von Hand ersetzt die gezählten Einnahmen, damit nichts doppelt zählt
-  const eingenommen = hand.umsatz !== null ? hand.umsatz : ein + ohne, uebrig = hand.umsatz !== null ? 0 : Math.max(0, rest);
+  const eingenommen = hand.umsatz !== null ? hand.umsatz : ein + ohne, uebrig = hand.umsatz !== null ? 0 : Math.max(0, rest) + Math.max(0, restAlt);
   // Was noch in der Umlage steckt, ist nicht verdient
-  return { ein, ohne, eingenommen, rest, einkauf, verdient: eingenommen - uebrig - einkauf, artikel, hand, leer: !l.length };
+  return { von: l.length ? l[0].zeit : '', bis: l.length ? l[l.length - 1].zeit : '', ein, ohne, eingenommen, rest, restAlt, einkauf, verdient: eingenommen - uebrig - einkauf, artikel, hand, leer: !l.length };
 }
 function abrechnungen_() { return blatt_('abrechnung') ? zeilen_('abrechnung').map(({ zeile, z }) => ({ zeile, id: Number(z[0]), datum: alsTag_(z[1]), name: String(z[2]), daten: JSON.parse(z[3]) })) : []; }
 const archivListe_ = () => abrechnungen_().reverse().map((x) => ({ id: x.id, datum: x.datum, name: x.name, daten: x.daten }));
@@ -252,6 +252,8 @@ function zaehlen_(l, richtung) {
   props_().setProperty('UMLAGE_ZAEHLER', JSON.stringify(z));
 }
 function umlageNeu_() { const u = umlage_(); umlageObenMerken_(u); return u; }
+// Einkaufspreis in Cent, auch mit Bruchteilen (13 € für 6 Stück = 216,67 Cent); gerundet wird erst die Summe
+const okPreis_ = (c) => c === null || c === undefined || (Number.isFinite(c) && c >= 0 && c <= 10000000);
 const centOk_ = (c) => Number.isInteger(c) && c !== 0 && Math.abs(c) <= 10000000;
 
 // Die Fernseher fragen oft nach – deshalb kommt die Antwort aus dem schnellen Zwischenspeicher.
@@ -443,22 +445,26 @@ const WEGE = [
   ['PUT', /^umlage\/artikel$/, true, ({ b }) => {
     const l = Array.isArray(b.artikel) ? b.artikel : [];
     if (l.length > 30) throw fehler_(400, 'Höchstens 30 Artikel.');
-    const neu = l.map((x) => { const ohne = x.umlage === false; if (!(ohne && x.cent === 0) && (!centOk_(x.cent) || x.cent < 0)) throw fehler_(400, 'Bitte bei jedem Artikel einen Preis eingeben.'); const ek = x.ek === undefined || x.ek === null ? null : x.ek; if (ek !== null && !(Number.isInteger(ek) && ek >= 0 && ek <= 10000000)) throw fehler_(400, 'Bitte einen gültigen Einkaufspreis eingeben.'); return { name: text_(x.name, 'Artikel', 30), cent: x.cent, umlage: !ohne, ek }; });
+    const neu = l.map((x) => { const ohne = x.umlage === false; if (!(ohne && x.cent === 0) && (!centOk_(x.cent) || x.cent < 0)) throw fehler_(400, 'Bitte bei jedem Artikel einen Preis eingeben.'); const ek = x.ek === undefined || x.ek === null ? null : x.ek; if (!okPreis_(ek)) throw fehler_(400, 'Bitte einen gültigen Einkaufspreis eingeben.'); return { name: text_(x.name, 'Artikel', 30), cent: x.cent, umlage: !ohne, ek }; });
     props_().setProperty('UMLAGE_ARTIKEL', JSON.stringify(neu)); return umlageNeu_();
   }],
   ['POST', /^umlage\/zaehler$/, true, ({ b }) => { const z = zaehler_(); z[String(b.name)] = 0; props_().setProperty('UMLAGE_ZAEHLER', JSON.stringify(z)); return umlageNeu_(); }],
   ['POST', /^umlage\/neu$/, true, () => { zaehlen_([], 1); umlageZeilen_().forEach((x) => setzen_('umlage', x.zeile, 7, ['U'])); SpreadsheetApp.flush(); return umlageNeu_(); }],
-  ['GET', /^umlage\/abrechnung$/, true, () => ({ jetzt: abrechnung_(), archiv: archivListe_() })],
+  ['GET', /^umlage\/abrechnung$/, true, () => {
+    const f = umlageZeilen_(true).filter((x) => x.frueher);
+    return { jetzt: abrechnung_(), alle: f.length ? abrechnung_({ frueher: true }) : null, archiv: archivListe_(),
+      frueher: f.length ? { von: f[0].zeit, bis: f[f.length - 1].zeit, ein: f.reduce((s, x) => s + (x.cent > 0 && x.menge > 0 ? x.cent : 0), 0) } : null };
+  }],
   ['POST', /^umlage\/abschluss$/, true, ({ b }) => {
     const name = text_(b.name, 'Name', 60), okZahl = (c) => c === null || c === undefined || (Number.isInteger(c) && c >= 0 && c <= 100000000);
     const ek = b.ek && typeof b.ek === 'object' ? b.ek : {};
-    if (!okZahl(b.umsatz) || !okZahl(b.einkauf) || !Object.keys(ek).every((n) => okZahl(ek[n]))) throw fehler_(400, 'Bitte gültige Beträge eingeben.');
-    const d = abrechnung_({ ek, umsatz: b.umsatz, einkauf: b.einkauf });
+    if (!okZahl(b.umsatz) || !okZahl(b.einkauf) || !Object.keys(ek).every((n) => okPreis_(ek[n]))) throw fehler_(400, 'Bitte gültige Beträge eingeben.');
+    const d = abrechnung_({ ek, umsatz: b.umsatz, einkauf: b.einkauf, frueher: b.frueher === true });
     if (d.leer && d.hand.umsatz === null) throw fehler_(409, 'Es gibt noch nichts abzurechnen.');
     if (!blatt_('abrechnung')) blattAnlegen_(ss_(), 'abrechnung');
     zaehlen_([], 1);
     anhaengen_('abrechnung', [neueId_(), Utilities.formatDate(new Date(), 'Europe/Berlin', 'yyyy-MM-dd'), name, JSON.stringify(d)]);
-    umlageZeilen_(true).forEach((x) => setzen_('umlage', x.zeile, 7, ['A']));
+    umlageZeilen_(true).forEach((x) => setzen_('umlage', x.zeile, 7, [x.frueher && b.frueher !== true ? 'X' : 'A']));
     SpreadsheetApp.flush(); return umlageNeu_();
   }],
   ['DELETE', /^umlage\/abrechnung\/(\d+)$/, true, ({ m }) => {

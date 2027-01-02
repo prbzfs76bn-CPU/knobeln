@@ -864,7 +864,7 @@ function umlage() {
     artikelBuchen(a, n); meldung(n + ' × ' + a.name + (a.umlage === false ? ' gezählt, nicht aus der Umlage' : ': ' + euro(a.cent * n) + ' abgezogen')); f.menge.value = ''; f.menge.blur();
   }, el('input', { name: 'menge', inputmode: 'numeric', maxlength: 3, autocomplete: 'off', enterkeyhint: 'done', placeholder: 'Menge, z. B. 10', 'aria-label': 'Menge' }), auswahl, el('button', { class: 'haupt' }, 'Verkauft')));
   artikelKnopf = el('button', { type: 'button', onclick: () => artikelAendern() }, 'Artikel anlegen oder ändern');
-  const knoepfe = el('div', { class: 'uknoepfe' }, artikelKnopf, el('button', { type: 'button', onclick: (e) => tun(e.currentTarget, endabrechnung) }, 'Endabrechnung'));
+  const knoepfe = el('div', { class: 'uknoepfe' }, artikelKnopf, el('button', { type: 'button', onclick: (e) => tun(e.currentTarget, () => endabrechnung()) }, 'Endabrechnung'));
   inhalt.replaceChildren(balken, theke, knoepfe, mengeBox, kopf,
     el('div', { class: 'karte' }, el('h2', {}, 'Von den Gästen eingesammelt'), betrag('Eintragen', (c) => { buchen('Eingesammelt', 1, c); meldung(euro(c) + ' eingetragen'); })),
     el('details', { class: 'karte umehr' }, el('summary', {}, 'Mehr: anderer Betrag'),
@@ -879,10 +879,10 @@ function grenzeAendern() {
 }
 function artikelAendern() {
   const box = el('div', {}), zahl = (c) => (Number.isInteger(c) ? euro(c).replace(/\s€/, '') : '');
-  const preis = (name, titel, c) => el('label', {}, titel, el('input', { name, inputmode: 'decimal', value: zahl(c), placeholder: '€', autocomplete: 'off' }));
+  const preis = (name, titel, c, text) => el('label', {}, titel, el('input', { name, inputmode: 'decimal', value: (text || zahl)(c), placeholder: '€', autocomplete: 'off' }));
   const zeile = (a) => {
     const z = el('div', { class: 'uzeile' }, el('input', { name: 'aname', maxlength: 30, value: a ? a.name : '', placeholder: 'Artikel, z. B. Bier', autocomplete: 'off', 'aria-label': 'Artikel' }), el('button', { type: 'button', class: 'rot', 'aria-label': 'Artikel entfernen', onclick: () => z.remove() }, '✕'),
-      el('div', { class: 'upreise' }, preis('apreis', 'Verkaufspreis', a && a.cent), preis('aek', 'Einkaufspreis (EK)', a && a.ek)),
+      el('div', { class: 'upreise' }, preis('apreis', 'Verkaufspreis', a && a.cent), preis('aek', 'Einkaufspreis (EK)', a && a.ek, ekText)),
       el('label', { class: 'uhaken' }, el('input', { type: 'checkbox', name: 'aumlage', checked: !a || a.umlage !== false }), 'Von der Umlage abziehen'));
     return z;
   };
@@ -894,7 +894,7 @@ function artikelAendern() {
     const neu = [...box.children].map((z) => ({ name: wert(z, 'aname'), preis: wert(z, 'apreis'), ek: wert(z, 'aek'), umlage: z.querySelector('[type=checkbox]').checked })).filter((x) => x.name || x.preis || x.ek);
     neu.forEach((x) => { if (!x.name || (!x.preis && x.umlage)) throw new Error('Bitte bei jedem Artikel Name und Verkaufspreis eingeben.'); });
     if (new Set(neu.map((x) => x.name)).size < neu.length) throw new Error('Ein Artikel steht doppelt da.');
-    uNeu(await api('PUT', 'umlage/artikel', { artikel: neu.map((x) => ({ name: x.name, cent: !x.umlage && (!x.preis || null0(x.preis)) ? 0 : centAus(x.preis), ek: !x.ek ? null : null0(x.ek) ? 0 : centAus(x.ek), umlage: x.umlage })) })); schliessen();
+    uNeu(await api('PUT', 'umlage/artikel', { artikel: neu.map((x) => ({ name: x.name, cent: !x.umlage && (!x.preis || null0(x.preis)) ? 0 : centAus(x.preis), ek: ekAus(x.ek), umlage: x.umlage })) })); schliessen();
   }, 'Gespeichert'), box, el('button', { type: 'button', style: 'width:100%;margin-bottom:16px', onclick: () => { const z = zeile(); box.append(z); z.children[0].focus(); } }, '+ Artikel'),
   el('div', { class: 'knoepfe' }, el('button', { class: 'haupt' }, 'Speichern'), el('button', { type: 'button', onclick: schliessen }, 'Abbrechen'))));
 }
@@ -907,6 +907,7 @@ function abrechnungZeilen(d, nurErgebnis) {
   else z.push(['Umlage eingesammelt', euro(d.ein), ''], ['Ohne Umlage verkauft', euro(d.ohne), '']);
   z.push(['Eingenommen', euro(d.eingenommen), 'summe'], ['Einkauf', '− ' + euro(d.einkauf), '']);
   if (hand.umsatz === null && d.rest > 0) z.push(['Noch übrig in der Umlage', '− ' + euro(d.rest), '']);
+  if (hand.umsatz === null && d.restAlt > 0) z.push(['Übrig aus früheren Umlagen', '− ' + euro(d.restAlt), '']);
   z.push(['Verdient', euro(d.verdient), 'verdient' + (d.verdient < 0 ? ' minus' : '')]);
   if (hand.umsatz === null && d.rest < 0) z.push(['Aus der Umlage wurde ' + euro(-d.rest) + ' mehr verkauft, als eingesammelt war.', '', 'text']);
   const fehlt = d.artikel.filter((a) => a.ek === null && a.name !== 'Verkauf').map((a) => a.name);
@@ -918,29 +919,37 @@ function abrechnungZeilen(d, nurErgebnis) {
   }
   return z;
 }
+const zeitraum = (d) => d.von + (d.bis.slice(0, 10) === d.von.slice(0, 10) ? ' bis ' + d.bis.slice(11) : ' bis ' + d.bis) + ' Uhr';
 const abrechnungZeigen = (d, nurErgebnis) => el('div', { class: 'abrechnung' }, abrechnungZeilen(d, nurErgebnis).map(([t, w, k]) => (k === 'titel' ? el('h3', {}, t) : k === 'text' ? el('p', { class: 'grau' }, t) : k === 'warnung' ? el('p', { class: 'warn' }, t)
   : el('div', { class: 'azeile' + (k ? ' ' + k : '') }, el('span', {}, t), el('span', {}, w)))));
 function abrechnungRechnen(j, hand) {
-  const artikel = j.artikel.map((a) => ({ ...a, einkauf: a.ek === null ? 0 : a.ek * a.menge }));
+  const artikel = j.artikel.map((a) => ({ ...a, einkauf: a.ek === null ? 0 : Math.round(a.ek * a.menge) }));
   const einkauf = hand.einkauf !== null ? hand.einkauf : artikel.reduce((s, a) => s + a.einkauf, 0), eingenommen = hand.umsatz !== null ? hand.umsatz : j.ein + j.ohne;
-  return { ...j, artikel, hand: { ...hand }, einkauf, eingenommen, verdient: eingenommen - (hand.umsatz !== null ? 0 : Math.max(0, j.rest)) - einkauf };
+  return { ...j, artikel, hand: { ...hand }, einkauf, eingenommen, verdient: eingenommen - (hand.umsatz !== null ? 0 : Math.max(0, j.rest) + Math.max(0, j.restAlt || 0)) - einkauf };
 }
 // Leeres Feld = nicht eingetragen (null), 0 ist erlaubt
 const centOderLeer = (t) => { const x = t.trim(); return !x ? null : /^0+([.,]0*)?\s*€?$/.test(x) ? 0 : centAus(x); };
+// Einkaufspreis je Stück darf bis zu 4 Stellen haben (2,1667), sonst wird bei vielen Stück falsch gerundet
+function ekAus(t) {
+  const x = t.replace(/[\s€]/g, '').replace(/\.(?=.*,)/g, '').replace(',', '.'); if (!x) return null;
+  if (!/^\d{1,5}(\.\d{0,4})?$/.test(x)) throw new Error('Bitte einen Einkaufspreis eingeben, zum Beispiel 0,85 oder 2,1667.');
+  return Math.round(Number(x) * 10000) / 100;
+}
+const ekText = (c) => (Number.isFinite(c) ? (c / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 4 }) : '');
 const abrHand = { umsatz: '', einkauf: '' };
-async function endabrechnung() {
+async function endabrechnung(mitFrueher) {
   await uGesichert();
-  const { jetzt, archiv } = await api('GET', 'umlage/abrechnung');
+  const antwort = await api('GET', 'umlage/abrechnung'), { archiv, frueher } = antwort, alles = mitFrueher === true && !!antwort.alle, jetzt = alles ? antwort.alle : antwort.jetzt;
   const v = stand.veranstaltung, name = el('input', { name: 'abname', maxlength: 60, value: v ? v.name : 'Abrechnung', autocomplete: 'off' });
   const ergebnis = el('div', {}), geld = (attr) => el('input', { inputmode: 'decimal', autocomplete: 'off', placeholder: '€', ...attr });
   let d = null, falsch = false;
-  const lies = (f) => { try { f.classList.remove('falsch'); return centOderLeer(f.value); } catch { f.classList.add('falsch'); falsch = true; return null; } };
-  const ekFelder = jetzt.artikel.filter((a) => a.name !== 'Verkauf').map((a) => ({ a, feld: geld({ name: 'ek', value: a.ek === null ? '' : euro(a.ek).replace(/\s€/, ''), 'aria-label': 'Einkaufspreis ' + a.name, oninput: () => rechnen(), onchange: () => ekMerken(a) }) }));
+  const lies = (f, lesen) => { try { f.classList.remove('falsch'); return (lesen || centOderLeer)(f.value); } catch { f.classList.add('falsch'); falsch = true; return null; } };
+  const ekFelder = jetzt.artikel.filter((a) => a.name !== 'Verkauf').map((a) => ({ a, feld: geld({ name: 'ek', value: ekText(a.ek), 'aria-label': 'Einkaufspreis ' + a.name, oninput: () => rechnen(), onchange: () => ekMerken(a) }) }));
   const umsatz = geld({ name: 'umsatz', value: abrHand.umsatz, oninput: () => { abrHand.umsatz = umsatz.value; rechnen(); } });
   const einkauf = geld({ name: 'einkauf', value: abrHand.einkauf, oninput: () => { abrHand.einkauf = einkauf.value; rechnen(); } });
   function rechnen() {
     falsch = false;
-    ekFelder.forEach((x) => { x.a.ek = lies(x.feld); });
+    ekFelder.forEach((x) => { x.a.ek = lies(x.feld, ekAus); });
     d = abrechnungRechnen(jetzt, { umsatz: lies(umsatz), einkauf: lies(einkauf) });
     ergebnis.replaceChildren(abrechnungZeigen(d, true));
   }
@@ -952,13 +961,15 @@ async function endabrechnung() {
   const pruefen = () => { const n = name.value.trim(); if (falsch) throw new Error('Bitte die rot markierten Beträge prüfen.'); if (jetzt.leer && d.hand.umsatz === null) throw new Error('Bitte zuerst den Umsatz eintragen.'); if (!n) throw new Error('Bitte einen Namen eingeben.'); return n; };
   const speichern = () => {
     try {
-      const n = pruefen(), daten = { name: n, umsatz: d.hand.umsatz, einkauf: d.hand.einkauf, ek: Object.fromEntries(ekFelder.map((x) => [x.a.name, x.a.ek])) };
-      fragen('Abrechnung speichern?', '„' + n + '“ kommt ins Archiv. Danach beginnt die Umlage wieder bei 0 €. Artikel und Preise bleiben.', 'Ja, speichern', async () => { await uGesichert(); uNeu(await api('POST', 'umlage/abschluss', daten)); abrHand.umsatz = abrHand.einkauf = ''; }, 'Im Archiv gespeichert');
+      const n = pruefen(), daten = { name: n, umsatz: d.hand.umsatz, einkauf: d.hand.einkauf, frueher: alles, ek: Object.fromEntries(ekFelder.map((x) => [x.a.name, x.a.ek])) };
+      fragen('Abrechnung speichern?', '„' + n + '“ kommt ins Archiv. Danach beginnt die Umlage wieder bei 0 €. Artikel und Preise bleiben.' + (frueher && !alles ? ' Die frühere Umlage mit ' + euro(frueher.ein) + ' wird nicht mitgezählt.' : ''), 'Ja, speichern', async () => { await uGesichert(); uNeu(await api('POST', 'umlage/abschluss', daten)); abrHand.umsatz = abrHand.einkauf = ''; }, 'Im Archiv gespeichert');
     } catch (e) { meldung(e.message, true); }
   };
   rechnen();
   const andere = jetzt.artikel.filter((a) => a.name === 'Verkauf');
-  oeffnen(true, el('h2', {}, 'Endabrechnung'),
+  const mit = (an, t) => el('button', { type: 'button', class: alles === an ? 'an' : '', 'aria-pressed': alles === an ? 'true' : 'false', onclick: (e) => { if (alles !== an) tun(e.currentTarget, () => endabrechnung(an)); } }, t);
+  oeffnen(true, el('h2', {}, 'Endabrechnung'), jetzt.leer ? '' : el('p', { class: 'grau', style: 'margin-bottom:10px' }, 'Buchungen ' + zeitraum(jetzt)),
+    frueher ? el('div', { class: 'ahand' }, el('p', {}, el('strong', {}, 'Davor gab es noch eine Umlage'), ' (' + zeitraum(frueher) + ', ' + euro(frueher.ein) + ' eingesammelt). Mitzählen?'), el('div', { class: 'wahl' }, mit(true, 'Ja'), mit(false, 'Nein'))) : '',
     ekFelder.length || andere.length ? el('div', { class: 'averkauft' }, el('div', { class: 'akopf' }, el('span', {}, 'Verkauft'), el('span', {}, 'Einkauf je Stück')),
       ekFelder.map((x) => el('label', { class: 'aartikel' }, el('span', {}, x.a.menge + ' × ' + x.a.name, el('small', {}, euro(x.a.verkauf))), x.feld)),
       andere.map((a) => el('div', { class: 'aartikel' }, el('span', {}, 'Anderer Betrag', el('small', {}, euro(a.verkauf)))))) : '',
@@ -974,8 +985,8 @@ async function endabrechnung() {
     el('button', { type: 'button', style: 'width:100%;margin-top:18px', onclick: schliessen }, 'Schließen'));
 }
 function archivAbrechnung(x) {
-  oeffnen(true, el('h2', {}, x.name), el('p', { class: 'grau', style: 'margin-bottom:10px' }, 'Abgerechnet am ' + tag(x.datum)), abrechnungZeigen(x.daten), ausgabeKnoepfe(() => x),
-    el('div', { class: 'knoepfe', style: 'margin-top:12px' }, el('button', { type: 'button', class: 'haupt', onclick: (e) => tun(e.currentTarget, endabrechnung) }, 'Zurück'),
+  oeffnen(true, el('h2', {}, x.name), el('p', { class: 'grau', style: 'margin-bottom:10px' }, 'Abgerechnet am ' + tag(x.datum) + (x.daten.von ? ', Buchungen ' + zeitraum(x.daten) : '')), abrechnungZeigen(x.daten), ausgabeKnoepfe(() => x),
+    el('div', { class: 'knoepfe', style: 'margin-top:12px' }, el('button', { type: 'button', class: 'haupt', onclick: (e) => tun(e.currentTarget, () => endabrechnung()) }, 'Zurück'),
       el('button', { type: 'button', class: 'rot', onclick: () => fragen('Abrechnung löschen?', '„' + x.name + '“ vom ' + tag(x.datum) + ' wird endgültig gelöscht.', 'Ja, löschen', () => api('DELETE', 'umlage/abrechnung/' + x.id), 'Abrechnung gelöscht') }, 'Löschen')));
 }
 const ausgabeKnoepfe = (holen) => el('div', { class: 'knoepfe', style: 'margin-top:12px' },
@@ -983,7 +994,7 @@ const ausgabeKnoepfe = (holen) => el('div', { class: 'knoepfe', style: 'margin-t
   el('button', { type: 'button', onclick: (e) => tun(e.currentTarget, async () => abrechnungPdf(holen())) }, 'Als PDF'));
 const VEREIN = 'Schützenverein Concordia Husen-Nettelstedt e.V.';
 function abrechnungDrucken(x) {
-  document.getElementById('druckblatt').replaceChildren(el('p', {}, VEREIN), el('h1', {}, 'Endabrechnung'), el('h2', {}, x.name), el('p', {}, 'Datum: ' + tag(x.datum)), abrechnungZeigen(x.daten));
+  document.getElementById('druckblatt').replaceChildren(el('p', {}, VEREIN), el('h1', {}, 'Endabrechnung'), el('h2', {}, x.name), el('p', {}, 'Abgerechnet am ' + tag(x.datum)), x.daten.von ? el('p', {}, 'Buchungen ' + zeitraum(x.daten)) : '', abrechnungZeigen(x.daten));
   window.print();
 }
 // Kleines PDF ohne Fremdprogramm: eine Seite A4, Schrift Helvetica
@@ -996,7 +1007,7 @@ function abrechnungPdfDatei(x) {
   const strich = (hoch, dick) => { inhaltPdf += dick + ' w 0.09 0.29 0.19 RG ' + L + ' ' + (y + hoch).toFixed(1) + ' m ' + R + ' ' + (y + hoch).toFixed(1) + ' l S\n'; };
   const umbruch = (t, g, fett, max) => { const l = ['']; t.split(' ').forEach((w) => { const p = l[l.length - 1] ? l[l.length - 1] + ' ' + w : w; if (l[l.length - 1] && breite(p, g, fett) > max) l.push(w); else l[l.length - 1] = p; }); return l; };
   const absatz = (t, g, fett, farbe) => umbruch(t, g, fett, R - L).forEach((z) => { text(z, L, g, fett, farbe); y -= g * 1.35; });
-  absatz(VEREIN, 12, false, '0.3 0.3 0.3'); y -= 14; absatz('Endabrechnung', 26, true, '0.09 0.29 0.19'); absatz(x.name, 17, true); absatz('Datum: ' + tag(x.datum), 13); y -= 16;
+  absatz(VEREIN, 12, false, '0.3 0.3 0.3'); y -= 14; absatz('Endabrechnung', 26, true, '0.09 0.29 0.19'); absatz(x.name, 17, true); absatz('Abgerechnet am ' + tag(x.datum), 13); if (x.daten.von) absatz('Buchungen ' + zeitraum(x.daten), 13); y -= 16;
   const zeilen = abrechnungZeilen(x.daten), schritt = Math.min(1, 560 / (zeilen.length * 24 + 40));
   zeilen.forEach(([t, w, k]) => {
     if (k === 'titel') { y -= 16 * schritt; text(t, L, 15, true); y -= 22 * schritt; return; }
